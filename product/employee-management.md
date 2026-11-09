@@ -41,6 +41,8 @@ Each employee is displayed as a card showing:
    - **Select agents** — Which agents this employee is linked to
 4. Click **Speichern** (Save)
 
+An employee can only be linked to agents and agent phone numbers of their own organization. If an agent or phone number belongs to another organization, saving is rejected with a message explaining why.
+
 ## Forwarding rules
 
 When creating or editing an employee, you can set up forwarding rules:

@@ -3917,8 +3917,7 @@ components:
           type: [boolean, "null"]
         disconnection_reason:
           type: [string, "null"]
-          enum: [user_hangup, agent_hangup, call_transfer, unknown, busy, no_answer, dial_error]
-          description: "`busy`, `no_answer` and `dial_error` occur on outbound calls only"
+          description: "Why the call ended: `user_hangup`, `agent_hangup`, `call_transfer`, `connection_lost`, `unknown`; outbound calls only: `callee_hangup`, `busy`, `no_answer`, `dial_error`. Meanings in the [Webhooks guide](/guides/webhooks#disconnection-reasons). More values may be added — treat unrecognised ones like `unknown`."
         call_summary:
           type: [string, "null"]
         employee:

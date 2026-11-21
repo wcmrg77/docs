@@ -27,7 +27,7 @@ Calls are read-only records created by the system when an agent handles a phone 
 | `duration` | integer | Call duration in seconds |
 | `done` | boolean | Whether the call has been processed |
 | `general_success` | boolean | Whether the call was successful |
-| `disconnection_reason` | string | `user_hangup`, `agent_hangup`, `call_transfer`, `unknown`; outbound calls also `busy`, `no_answer`, `dial_error` |
+| `disconnection_reason` | string | `user_hangup`, `agent_hangup`, `call_transfer`, `connection_lost`, `unknown`; outbound calls also `callee_hangup`, `busy`, `no_answer`, `dial_error` — meanings in the [Webhooks guide](/guides/webhooks#disconnection-reasons) |
 | `call_summary` | string | AI-generated call summary |
 | `employee` | string | Assigned employee name |
 | `note` | string | Manual note added by staff |

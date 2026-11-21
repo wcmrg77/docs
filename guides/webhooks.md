@@ -168,10 +168,29 @@ Sent after the call ends, with the full transcript.
 | `recording_url` | string \| null | Recording, if recording is enabled for the agent |
 | `recording_multi_channel_url` | null | Reserved |
 | `public_log_url` | string \| null | Link to the call's room log |
-| `disconnection_reason` | string | `user_hangup`, `agent_hangup`, `call_transfer`, `unknown`; outbound: `busy`, `no_answer`, `dial_error` |
+| `disconnection_reason` | string | `user_hangup`, `agent_hangup`, `call_transfer`, `connection_lost`, `unknown`; outbound only: `callee_hangup`, `busy`, `no_answer`, `dial_error` — see [Disconnection reasons](#disconnection-reasons) |
 | `latency` | null | Reserved — latency metrics live in the Dashboard's performance view |
 | `max_response_gap_ms` | integer \| null | Longest silence between the caller finishing and the agent answering (dead air) |
 | `timestamp` | string | ISO 8601, time of sending |
+
+### Disconnection reasons
+
+All calls:
+
+- `user_hangup` — the caller hung up.
+- `agent_hangup` — the agent ended the call.
+- `call_transfer` — the agent transferred the call and the transfer went through.
+- `connection_lost` — the caller's connection dropped on our side; neither the caller nor the agent hung up.
+- `unknown` — no known reason was reported.
+
+Outbound calls only:
+
+- `callee_hangup` — the person you called hung up after answering (the outbound counterpart of `user_hangup`).
+- `busy` — the line was busy. A call the callee actively declines cannot be told apart and shows up as `no_answer`.
+- `no_answer` — nobody picked up: the call rang out, was declined or timed out.
+- `dial_error` — the call could not be placed.
+
+More reasons may be added, so treat any value you don't recognise like `unknown`.
 
 ### Transcript entries
 

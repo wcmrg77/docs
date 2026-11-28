@@ -84,12 +84,18 @@ tags:
     description: Manage call forwarding slot assignments
   - name: Knowledge Base
     description: Manage agent knowledge base documents
+  - name: Company Knowledge
+    description: Organization-wide knowledge (Unternehmenswissen) — read, create and edit documents and choose which agents use them
   - name: Calls
     description: Read call records and transcripts
   - name: Performance
     description: Read call performance/QA data (latencies, token stats, redflags, transcript incl. tool calls)
   - name: Organization
     description: Organization-level settings
+  - name: Topics and Tags
+    description: Topic list and contact tag list of an organization (user login only, not with API keys)
+  - name: Conversations
+    description: Read written conversations (WhatsApp, email, web chat, SMS, Telegram, Instagram) — user login only
   - name: API Keys
     description: Manage API keys (Dashboard JWT auth only; dev_admin)
 
@@ -1253,6 +1259,11 @@ paths:
         `phone_number` (the number the agent matches callers against) is derived
         from `mobile_number` (preferred) or `landline_number` when either is sent.
         All numbers must be E.164. `name_source` is set to `manual`.
+
+        With Dashboard login (JWT) every role except the read-only roles may create
+        contacts (`super_admin`, `dev_admin`, `client_admin`, `client_employee`),
+        as in the Dashboard. This is also the only write operation available to the
+        Claude connection (see the [Claude guide](/guides/claude)).
       parameters:
         - $ref: "#/components/parameters/AgentId"
       requestBody:
@@ -1979,6 +1990,25 @@ paths:
           schema:
             type: boolean
             default: false
+        - name: outcome
+          in: query
+          description: |
+            Filter by call outcome (see `outcome` in the Call schema).
+            `not_classified` returns calls that have not been classified yet (`outcome: null`).
+          schema:
+            type: string
+            enum: [resolved_by_ai, transferred, callback, caller_hung_up, no_conversation, unresolved, not_classified]
+        - name: is_test
+          in: query
+          description: "Filter test calls: `true` only test calls, `false` without test calls. Omit for all calls."
+          schema:
+            type: boolean
+        - name: topic_id
+          in: query
+          description: Filter by topic (`topic.id`)
+          schema:
+            type: string
+            format: uuid
       responses:
         "200":
           description: List of calls
@@ -2008,16 +2038,122 @@ paths:
                     employee: "Max Mustermann"
                     note: null
                     agent_id: "550e8400-e29b-41d4-a716-446655440000"
+                    outcome: "resolved_by_ai"
+                    call_ending: "caller_ended"
+                    is_test: false
+                    topic:
+                      id: "8d3f2c1a-5b6e-4f70-9a81-0c2d3e4f5a6b"
+                      name: "Rechnung"
                     created_at: "2026-03-19T10:30:00Z"
                 pagination:
                   page: 1
                   limit: 20
                   total: 150
                   pages: 8
+        "400":
+          $ref: "#/components/responses/ValidationError"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /v1/agents/{agentId}/calls/stats:
+    get:
+      operationId: getCallStats
+      tags: [Calls]
+      summary: Get call statistics
+      description: |
+        Counts the agent's calls in a time range: total, by outcome, by call ending,
+        by topic and the call duration — optionally as a series per day, week, month,
+        weekday or hour.
+
+        Calls are counted like the list: soft-deleted calls and calls permanently
+        deleted in the Dashboard trash are not counted. Test calls are excluded by
+        default. Periods are computed in the `Europe/Berlin` time zone; periods without
+        calls are included with 0.
+      parameters:
+        - $ref: "#/components/parameters/AgentId"
+        - name: from
+          in: query
+          required: true
+          description: Start of the range (ISO 8601, inclusive)
+          schema:
+            type: string
+            format: date-time
+        - name: to
+          in: query
+          required: true
+          description: End of the range (ISO 8601, inclusive). At most 400 days after `from`.
+          schema:
+            type: string
+            format: date-time
+        - name: group_by
+          in: query
+          description: |
+            Adds a `series`. `period` is `YYYY-MM-DD` for `day`, the Monday of the week
+            (`YYYY-MM-DD`) for `week`, `YYYY-MM` for `month`, `1`–`7` (ISO, 1 = Monday)
+            for `weekday` and `00`–`23` for `hour`.
+          schema:
+            type: string
+            enum: [none, day, week, month, weekday, hour]
+            default: none
+        - name: is_test
+          in: query
+          description: "`false` without test calls (default), `true` only test calls, `all` both"
+          schema:
+            type: string
+            enum: ["false", "true", all]
+            default: "false"
+      responses:
+        "200":
+          description: Call statistics
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CallStats"
+              example:
+                from: "2026-10-01T00:00:00.000Z"
+                to: "2026-10-31T23:59:59.000Z"
+                group_by: "none"
+                total: 412
+                by_outcome:
+                  resolved_by_ai: 120
+                  transferred: 98
+                  callback: 110
+                  caller_hung_up: 40
+                  no_conversation: 22
+                  unresolved: 12
+                  not_classified: 10
+                by_call_ending:
+                  caller_ended: 230
+                  caller_aborted: 15
+                  caller_hung_up_immediately: 20
+                  agent_ended: 40
+                  transferred: 98
+                  callee_hung_up: 0
+                  unknown: 2
+                  not_classified: 7
+                by_topic:
+                  - topic_id: "8d3f2c1a-5b6e-4f70-9a81-0c2d3e4f5a6b"
+                    name: "Rechnung"
+                    count: 150
+                  - topic_id: null
+                    name: null
+                    count: 262
+                duration_seconds:
+                  avg: 94.5
+                  total: 38934
+                  count: 412
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
         "429":
           $ref: "#/components/responses/RateLimited"
 
@@ -2060,6 +2196,15 @@ paths:
                 is_purged: false
                 deleted_at: null
                 agent_id: "550e8400-e29b-41d4-a716-446655440000"
+                outcome: "resolved_by_ai"
+                call_ending: "caller_ended"
+                is_test: false
+                topic:
+                  id: "8d3f2c1a-5b6e-4f70-9a81-0c2d3e4f5a6b"
+                  name: "Rechnung"
+                collected_data:
+                  anliegen: "Frage zu Rechnung #1234"
+                  aktenzeichen: "RE-1234"
                 created_at: "2026-03-19T10:30:00Z"
                 updated_at: "2026-03-19T10:35:00Z"
         "404":
@@ -2400,6 +2545,974 @@ paths:
           $ref: "#/components/responses/RateLimited"
 
   # ──────────────────────────────────────────
+  # Topics and Tags (user login only)
+  # ──────────────────────────────────────────
+  /v1/organization/{orgId}/topics:
+    get:
+      operationId: listTopics
+      tags: [Topics and Tags]
+      summary: List topics
+      description: |
+        The organization's topic list (used to classify calls and messages), in Dashboard order:
+        by `position`, then name; the fallback topic ("Sonstiges", `is_fallback`) comes last.
+        Archived topics are only included with `include_archived=true`. Not paginated.
+        Readable by every member of the organization.
+
+        **Only with a user login** (Bearer token of a TalkPilot user, e.g. the Claude connection). An API
+        key receives `403 USER_LOGIN_REQUIRED`: the database checks the rights of the signed-in user.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - name: include_archived
+          in: query
+          description: Also return archived topics
+          schema:
+            type: boolean
+            default: false
+      responses:
+        "200":
+          description: Topics
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Topic"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: |
+            `USER_LOGIN_REQUIRED` (called with an API key), `FORBIDDEN` (your role may not edit topics and tags)
+            or `CLAUDE_ACCESS_DISABLED`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                error:
+                  code: USER_LOGIN_REQUIRED
+                  message: "Topics and tags are only available with a user login (Bearer token), not with an API key"
+                  request_id: "req_abc123"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+    post:
+      operationId: createTopic
+      tags: [Topics and Tags]
+      summary: Create a topic
+      description: |
+        Adds a topic at the end of the list (`position` = highest + 1). Only `super_admin`, `dev_admin`
+        and `client_admin` of the organization; other roles receive `403 FORBIDDEN`.
+        The `description` tells the automatic analysis when a call or message belongs to this topic.
+
+        **Only with a user login** (Bearer token of a TalkPilot user, e.g. the Claude connection). An API
+        key receives `403 USER_LOGIN_REQUIRED`: the database checks the rights of the signed-in user.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TopicCreate"
+            example:
+              name: "Rechnung"
+              description: "Fragen zu Rechnungen, Mahnungen und Zahlungen"
+      responses:
+        "201":
+          description: Created topic
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Topic"
+        "400":
+          description: |
+            Invalid body (`VALIDATION_ERROR` with `details`), or a database rule rejected the change
+            (`VALIDATION_ERROR` with the database message, e.g. the fallback topic can only change its description)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: A topic or tag with this name already exists (case-insensitive)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                error:
+                  code: CONFLICT
+                  message: "Gibt es schon."
+                  request_id: "req_abc123"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: |
+            `USER_LOGIN_REQUIRED` (called with an API key), `FORBIDDEN` (your role may not edit topics and tags)
+            or `CLAUDE_ACCESS_DISABLED`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                error:
+                  code: USER_LOGIN_REQUIRED
+                  message: "Topics and tags are only available with a user login (Bearer token), not with an API key"
+                  request_id: "req_abc123"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /v1/organization/{orgId}/topics/{topicId}:
+    patch:
+      operationId: updateTopic
+      tags: [Topics and Tags]
+      summary: Update a topic
+      description: |
+        Changes `name` and/or `description`. Archiving, deleting and reordering are not available
+        here (Dashboard only). The fallback topic ("Sonstiges") can only change its description.
+        A changed description affects calls and messages analysed from now on; existing ones stay as they are.
+        The response contains the previous values. Roles as for creating.
+
+        **Only with a user login** (Bearer token of a TalkPilot user, e.g. the Claude connection). An API
+        key receives `403 USER_LOGIN_REQUIRED`: the database checks the rights of the signed-in user.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/TopicId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TopicUpdate"
+            example:
+              description: "Fragen zu Rechnungen, Mahnungen, Zahlungen und Gutschriften"
+      responses:
+        "200":
+          description: Updated topic with the previous values
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TopicUpdateResult"
+        "400":
+          description: |
+            Invalid body (`VALIDATION_ERROR` with `details`), or a database rule rejected the change
+            (`VALIDATION_ERROR` with the database message, e.g. the fallback topic can only change its description)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: A topic or tag with this name already exists (case-insensitive)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                error:
+                  code: CONFLICT
+                  message: "Gibt es schon."
+                  request_id: "req_abc123"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: |
+            `USER_LOGIN_REQUIRED` (called with an API key), `FORBIDDEN` (your role may not edit topics and tags)
+            or `CLAUDE_ACCESS_DISABLED`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                error:
+                  code: USER_LOGIN_REQUIRED
+                  message: "Topics and tags are only available with a user login (Bearer token), not with an API key"
+                  request_id: "req_abc123"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /v1/organization/{orgId}/tags:
+    get:
+      operationId: listTags
+      tags: [Topics and Tags]
+      summary: List tags
+      description: |
+        The organization's contact tags in Dashboard order (`position`, then name), with the number of
+        contacts carrying each tag (case-insensitive). Not paginated. Readable by every member of the organization.
+
+        **Only with a user login** (Bearer token of a TalkPilot user, e.g. the Claude connection). An API
+        key receives `403 USER_LOGIN_REQUIRED`: the database checks the rights of the signed-in user.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+      responses:
+        "200":
+          description: Tags
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Tag"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: |
+            `USER_LOGIN_REQUIRED` (called with an API key), `FORBIDDEN` (your role may not edit topics and tags)
+            or `CLAUDE_ACCESS_DISABLED`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                error:
+                  code: USER_LOGIN_REQUIRED
+                  message: "Topics and tags are only available with a user login (Bearer token), not with an API key"
+                  request_id: "req_abc123"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+    post:
+      operationId: createTag
+      tags: [Topics and Tags]
+      summary: Create a tag
+      description: |
+        Adds a tag at the end of the list (`position` = highest + 1). Only `super_admin`, `dev_admin`
+        and `client_admin` of the organization.
+
+        **Only with a user login** (Bearer token of a TalkPilot user, e.g. the Claude connection). An API
+        key receives `403 USER_LOGIN_REQUIRED`: the database checks the rights of the signed-in user.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TagCreate"
+            example:
+              name: "VIP"
+              is_prio: true
+      responses:
+        "201":
+          description: Created tag
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TagInfo"
+        "400":
+          description: |
+            Invalid body (`VALIDATION_ERROR` with `details`), or a database rule rejected the change
+            (`VALIDATION_ERROR` with the database message, e.g. the fallback topic can only change its description)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: A topic or tag with this name already exists (case-insensitive)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                error:
+                  code: CONFLICT
+                  message: "Gibt es schon."
+                  request_id: "req_abc123"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: |
+            `USER_LOGIN_REQUIRED` (called with an API key), `FORBIDDEN` (your role may not edit topics and tags)
+            or `CLAUDE_ACCESS_DISABLED`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                error:
+                  code: USER_LOGIN_REQUIRED
+                  message: "Topics and tags are only available with a user login (Bearer token), not with an API key"
+                  request_id: "req_abc123"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /v1/organization/{orgId}/tags/{tagId}:
+    patch:
+      operationId: updateTag
+      tags: [Topics and Tags]
+      summary: Update a tag
+      description: |
+        Renames the tag and/or sets `is_prio`. **Renaming also changes the tag on every contact of the
+        organization** (in one transaction); `contacts_updated` says how many. Rename it back to undo.
+        Deleting and reordering are not available here (Dashboard only). Roles as for creating.
+
+        **Only with a user login** (Bearer token of a TalkPilot user, e.g. the Claude connection). An API
+        key receives `403 USER_LOGIN_REQUIRED`: the database checks the rights of the signed-in user.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/TagId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TagUpdate"
+            example:
+              name: "Premium"
+      responses:
+        "200":
+          description: Updated tag, previous values and number of changed contacts
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TagUpdateResult"
+        "400":
+          description: |
+            Invalid body (`VALIDATION_ERROR` with `details`), or a database rule rejected the change
+            (`VALIDATION_ERROR` with the database message, e.g. the fallback topic can only change its description)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: A topic or tag with this name already exists (case-insensitive)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                error:
+                  code: CONFLICT
+                  message: "Gibt es schon."
+                  request_id: "req_abc123"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: |
+            `USER_LOGIN_REQUIRED` (called with an API key), `FORBIDDEN` (your role may not edit topics and tags)
+            or `CLAUDE_ACCESS_DISABLED`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                error:
+                  code: USER_LOGIN_REQUIRED
+                  message: "Topics and tags are only available with a user login (Bearer token), not with an API key"
+                  request_id: "req_abc123"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  # ──────────────────────────────────────────
+  # Company Knowledge (Unternehmenswissen, organization-wide)
+  # ──────────────────────────────────────────
+  /v1/organization/{orgId}/knowledge:
+    get:
+      operationId: listOrganizationKnowledge
+      tags: [Company Knowledge]
+      summary: List company knowledge documents
+      description: |
+        Lists the organization's knowledge documents (Unternehmenswissen) with the agents that
+        use each one (`agent_ids`) and the text length in characters. Content is not included —
+        read it per document.
+
+        **Access:** like the Dashboard page Unternehmenswissen. Dashboard login: `super_admin`,
+        `dev_admin`, `client_admin` (others `403`). API key: `kb:read`. The organization
+        must be one the caller has access to, otherwise `404`.
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/PageParam"
+        - $ref: "#/components/parameters/LimitParam"
+        - name: search
+          in: query
+          description: Text search (case-insensitive) in title and content
+          schema:
+            type: string
+            maxLength: 200
+      responses:
+        "200":
+          description: Documents, sorted by title
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/KnowledgeDocument"
+                  pagination:
+                    $ref: "#/components/schemas/Pagination"
+              example:
+                data:
+                  - id: "doc-uuid-1"
+                    title: "Preisliste"
+                    source_type: "manual"
+                    status: "ready"
+                    chunk_count: 2
+                    error_message: null
+                    created_at: "2026-11-01T10:00:00Z"
+                    updated_at: "2026-11-20T09:00:00Z"
+                    length: 1830
+                    agent_ids: ["550e8400-e29b-41d4-a716-446655440000"]
+                pagination:
+                  page: 1
+                  limit: 20
+                  total: 1
+                  pages: 1
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+    post:
+      operationId: createOrganizationKnowledge
+      tags: [Company Knowledge]
+      summary: Create a company knowledge document
+      description: |
+        Creates a text document (`source_type: manual`) owned by the organization and grants it to
+        exactly the agents in `agent_ids` (all must belong to the organization, otherwise `400`).
+        The processing pipeline then chunks and embeds it (`pending` → `processing` → `ready`);
+        after that the granted agents use it in their conversations.
+
+        **Access:** Dashboard login (also the Claude connection): `super_admin`, `dev_admin`,
+        `client_admin`; the write runs with the user's own database rights. API key: `kb:write`.
+
+        Write tips: one topic per document, short paragraphs separated by blank lines.
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/KnowledgeDocumentCreate"
+            example:
+              title: "Öffnungszeiten"
+              content: |
+                Montag bis Freitag: 08:00 bis 18:00 Uhr.
+
+                Samstag: 09:00 bis 14:00 Uhr. Sonntag geschlossen.
+              agent_ids: ["550e8400-e29b-41d4-a716-446655440000"]
+      responses:
+        "201":
+          description: Document created (processing starts automatically)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/KnowledgeDocument"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /v1/organization/{orgId}/knowledge/{docId}:
+    get:
+      operationId: getOrganizationKnowledge
+      tags: [Company Knowledge]
+      summary: Get a company knowledge document
+      description: |
+        Returns the document with its content, paged in characters (`offset`, `limit`). Follow
+        `next_offset` while `has_more` is true. File documents without stored text return their
+        chunks in order instead (`content_source: chunks`; neighbouring chunks overlap slightly).
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/KnowledgeDocId"
+        - name: offset
+          in: query
+          description: First character to return
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+        - name: limit
+          in: query
+          description: Number of characters to return
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100000
+            default: 40000
+      responses:
+        "200":
+          description: Document with (a page of) its content
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/KnowledgeDocumentDetail"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+    patch:
+      operationId: updateOrganizationKnowledge
+      tags: [Company Knowledge]
+      summary: Update a company knowledge document
+      description: |
+        Changes the title, the content and/or the agents that use the document.
+
+        - `content` replaces the whole text. `edits` replaces individual passages: every
+          `old_text` must occur **exactly once** (checked one after the other), otherwise `400`
+          naming the passage (`edits[i].old_text`) and nothing is changed. `content` and
+          `edits` are mutually exclusive.
+        - Content can only be changed on documents with `source_type: manual`. Website and file
+          documents are maintained at their source: `409 SOURCE_MANAGED`. Title and
+          `agent_ids` can always be changed.
+        - A content change sets `status` back to `pending`; the pipeline re-chunks the
+          document and the change is live in the granted agents' conversations once it is
+          `ready` again. A title change alone does not.
+        - `agent_ids` replaces the grants exactly (agents of this organization only).
+        - An API key limited to certain agents only manages those agents: `agent_ids` may only
+          name them and grants of other agents stay untouched; title and content can only be
+          changed on documents one of its agents uses, otherwise `403`.
+        - Every change to title or content of a manual document keeps the previous state in the
+          version history (`GET …/versions`). There is no delete endpoint.
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/KnowledgeDocId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/KnowledgeDocumentUpdate"
+            example:
+              edits:
+                - old_text: "Grundpreis: 100 Euro"
+                  new_text: "Grundpreis: 120 Euro (ab 1. Januar 2027)"
+      responses:
+        "200":
+          description: Updated document; with `edits`, the changed passages in `changes`
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/KnowledgeDocument"
+                  - type: object
+                    properties:
+                      changes:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/KnowledgeAppliedEdit"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: The content of a website or file document cannot be changed (`SOURCE_MANAGED`)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /v1/organization/{orgId}/knowledge/{docId}/versions:
+    get:
+      operationId: listOrganizationKnowledgeVersions
+      tags: [Company Knowledge]
+      summary: List previous versions of a document
+      description: |
+        Earlier states of a manual document, newest first (the last 20 are kept). Each entry is
+        the state **before** a change, with who made that change (`changed_by`) and how
+        (`changed_via`: `nutzer` = Dashboard or API with login, `claude` = Claude connection,
+        `system` = API key or background job). To restore a version, send its content with
+        `PATCH` — that creates a new version itself.
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/KnowledgeDocId"
+        - name: include_content
+          in: query
+          description: Include the full text of each version
+          schema:
+            type: boolean
+            default: false
+      responses:
+        "200":
+          description: Versions, newest first
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/KnowledgeDocumentVersion"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  # ──────────────────────────────────────────
+  # Conversations (user login only)
+  # ──────────────────────────────────────────
+
+  /v1/organization/{orgId}/conversations:
+    get:
+      operationId: listConversations
+      tags: [Conversations]
+      summary: List conversations
+      description: |
+        Lists the organization's written conversations (WhatsApp, email, web chat, SMS,
+        Telegram, Instagram), most recent activity first.
+
+        **Only with a user login** (Dashboard session or the Claude connection, Supabase JWT).
+        API keys receive `403 USER_LOGIN_REQUIRED`. The data is read with the user's own
+        rights — the same visibility as in the Dashboard inbox: every member of the
+        organization sees all of its conversations; conversations in the trash are not
+        included. An organization outside the caller's access returns `404`.
+
+        Counts refer to conversations, not to contacts (the Dashboard inbox lists group by
+        contact).
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - name: channel
+          in: query
+          schema:
+            $ref: "#/components/schemas/ConversationChannel"
+        - name: status
+          in: query
+          schema:
+            $ref: "#/components/schemas/ConversationStatus"
+        - name: from
+          in: query
+          description: Start of the range (ISO 8601, inclusive), applied to `date_field`
+          schema:
+            type: string
+            format: date-time
+        - name: to
+          in: query
+          description: End of the range (ISO 8601, inclusive), applied to `date_field`
+          schema:
+            type: string
+            format: date-time
+        - name: date_field
+          in: query
+          description: Field the `from`/`to` range applies to
+          schema:
+            type: string
+            enum: [last_activity_at, created_at]
+            default: last_activity_at
+        - name: topic_id
+          in: query
+          schema:
+            type: string
+            format: uuid
+        - name: contact_id
+          in: query
+          schema:
+            type: string
+            format: uuid
+        - name: search
+          in: query
+          description: |
+            Case-insensitive search in the conversation summary and in the contact's name,
+            phone number and email address (not in the full message text).
+          schema:
+            type: string
+        - $ref: "#/components/parameters/PageParam"
+        - name: limit
+          in: query
+          description: Items per page
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 20
+      responses:
+        "200":
+          description: Conversations
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Conversation"
+                  pagination:
+                    $ref: "#/components/schemas/Pagination"
+              example:
+                data:
+                  - id: "5b1f7c2e-8a4d-4c3b-9e2f-1a2b3c4d5e6f"
+                    channel: "email"
+                    channel_name: "Service-Postfach"
+                    status: "open"
+                    priority: "medium"
+                    contact:
+                      id: "6c2a8d3f-9b5e-4d4c-8f3a-2b3c4d5e6f70"
+                      name: "Erika Muster"
+                      phone: null
+                      email: "erika@example.com"
+                    topic:
+                      id: "8d3f2c1a-5b6e-4f70-9a81-0c2d3e4f5a6b"
+                      name: "Termin"
+                    summary: "Kundin möchte einen Termin für nächste Woche."
+                    subject: "Terminanfrage"
+                    message_count: 3
+                    created_at: "2026-11-20T09:12:00Z"
+                    last_activity_at: "2026-11-20T10:05:00Z"
+                    resolved_at: null
+                    thread_id: "7d3b9e4a-0c6f-4e5d-9a4b-3c4d5e6f7a81"
+                pagination:
+                  page: 1
+                  limit: 20
+                  total: 1
+                  pages: 1
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/UserLoginRequired"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /v1/organization/{orgId}/conversations/stats:
+    get:
+      operationId: getConversationStats
+      tags: [Conversations]
+      summary: Get conversation statistics
+      description: |
+        Counts the organization's conversations started in a time range (`created_at`):
+        total, by channel, by status and by topic, plus the messages sent in the range by
+        sender — optionally as a series per day, week, month, weekday or hour.
+
+        **Only with a user login** (Supabase JWT); API keys receive `403 USER_LOGIN_REQUIRED`.
+        Counted with the user's own rights like the Dashboard: conversations in the trash and
+        system events are not counted. Conversations are counted, not contacts. Periods are
+        computed in the `Europe/Berlin` time zone; periods without conversations are included
+        with 0.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - name: from
+          in: query
+          required: true
+          description: Start of the range (ISO 8601, inclusive)
+          schema:
+            type: string
+            format: date-time
+        - name: to
+          in: query
+          required: true
+          description: End of the range (ISO 8601, inclusive). At most 400 days after `from`.
+          schema:
+            type: string
+            format: date-time
+        - name: group_by
+          in: query
+          description: |
+            Adds a `series`. `period` is `YYYY-MM-DD` for `day`, the Monday of the week
+            (`YYYY-MM-DD`) for `week`, `YYYY-MM` for `month`, `1`–`7` (ISO, 1 = Monday)
+            for `weekday` and `00`–`23` for `hour`.
+          schema:
+            type: string
+            enum: [none, day, week, month, weekday, hour]
+            default: none
+        - name: channel
+          in: query
+          description: Only conversations (and messages) of this channel
+          schema:
+            $ref: "#/components/schemas/ConversationChannel"
+      responses:
+        "200":
+          description: Conversation statistics
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConversationStats"
+              example:
+                from: "2026-11-16T00:00:00.000Z"
+                to: "2026-11-22T23:59:59.000Z"
+                group_by: "none"
+                channel: null
+                total: 57
+                by_channel:
+                  whatsapp: 41
+                  email: 12
+                  sms: 0
+                  web_chat: 4
+                  telegram: 0
+                  instagram: 0
+                by_status:
+                  open: 9
+                  pending: 3
+                  snoozed: 0
+                  escalated_to_human: 5
+                  resolved: 40
+                by_topic:
+                  - topic_id: "8d3f2c1a-5b6e-4f70-9a81-0c2d3e4f5a6b"
+                    name: "Termin"
+                    count: 30
+                  - topic_id: null
+                    name: null
+                    count: 27
+                messages:
+                  total: 312
+                  from_contact: 150
+                  from_agent: 140
+                  from_human: 22
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/UserLoginRequired"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /v1/organization/{orgId}/conversations/{conversationId}:
+    get:
+      operationId: getConversation
+      tags: [Conversations]
+      summary: Get a conversation with its messages
+      description: |
+        Returns the conversation with its messages in chronological order, page by page
+        (`message_offset`, `message_limit`). System events are left out. Attachments are
+        described by name, type and size (voice messages with their transcript) — no file
+        links or storage paths.
+
+        **Only with a user login** (Supabase JWT); API keys receive `403 USER_LOGIN_REQUIRED`.
+        Conversations in the trash return `404`.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/ConversationId"
+        - name: message_offset
+          in: query
+          description: Number of messages to skip (for continuing a long conversation)
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+        - name: message_limit
+          in: query
+          description: Messages per request
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 100
+      responses:
+        "200":
+          description: Conversation with messages
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConversationDetail"
+              example:
+                id: "5b1f7c2e-8a4d-4c3b-9e2f-1a2b3c4d5e6f"
+                channel: "whatsapp"
+                channel_name: "WhatsApp Service"
+                status: "resolved"
+                priority: null
+                contact:
+                  id: "6c2a8d3f-9b5e-4d4c-8f3a-2b3c4d5e6f70"
+                  name: "Erika Muster"
+                  phone: "+491701234567"
+                  email: null
+                topic: null
+                summary: "Kundin fragt nach Öffnungszeiten."
+                subject: null
+                message_count: 2
+                created_at: "2026-11-20T09:12:00Z"
+                last_activity_at: "2026-11-20T09:13:00Z"
+                resolved_at: "2026-11-20T09:30:00Z"
+                thread_id: "7d3b9e4a-0c6f-4e5d-9a4b-3c4d5e6f7a81"
+                messages:
+                  - id: "9e4c0f5b-1d7a-4f6e-8b5c-4d5e6f7a8b92"
+                    role: "contact"
+                    content_type: "audio"
+                    text: null
+                    created_at: "2026-11-20T09:12:00Z"
+                    attachments:
+                      - name: "voice.ogg"
+                        mime: "audio/ogg"
+                        bytes: 18342
+                        transcript: "Hallo, wie lange haben Sie heute geöffnet?"
+                  - id: "0f5d1a6c-2e8b-4a7f-9c6d-5e6f7a8b9ca3"
+                    role: "agent"
+                    content_type: "text"
+                    text: "Hallo! Heute sind wir bis 18 Uhr für Sie da."
+                    created_at: "2026-11-20T09:13:00Z"
+                    attachments: []
+                messages_pagination:
+                  offset: 0
+                  limit: 100
+                  total: 2
+                  has_more: false
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/UserLoginRequired"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  # ──────────────────────────────────────────
   # API Keys (Dashboard JWT auth only)
   # ──────────────────────────────────────────
   /v1/api-keys:
@@ -2671,6 +3784,14 @@ components:
       schema:
         type: string
         format: uuid
+    KnowledgeDocId:
+      name: docId
+      in: path
+      required: true
+      description: Company knowledge document UUID
+      schema:
+        type: string
+        format: uuid
     StatisticId:
       name: statisticId
       in: path
@@ -2692,6 +3813,30 @@ components:
       in: path
       required: true
       description: Organization UUID (from `GET /v1/organization`)
+      schema:
+        type: string
+        format: uuid
+    TopicId:
+      name: topicId
+      in: path
+      required: true
+      description: Topic UUID (from `GET /v1/organization/{orgId}/topics`)
+      schema:
+        type: string
+        format: uuid
+    TagId:
+      name: tagId
+      in: path
+      required: true
+      description: Tag UUID (from `GET /v1/organization/{orgId}/tags`)
+      schema:
+        type: string
+        format: uuid
+    ConversationId:
+      name: conversationId
+      in: path
+      required: true
+      description: Conversation UUID (from `GET /v1/organization/{orgId}/conversations`)
       schema:
         type: string
         format: uuid
@@ -2781,6 +3926,20 @@ components:
                   code: AGENT_NOT_ACCESSIBLE
                   message: "API key does not have access to this agent"
                   request_id: "req_abc123"
+    UserLoginRequired:
+      description: |
+        Only available with a user login (Dashboard session or the Claude connection),
+        not with an API key (`USER_LOGIN_REQUIRED`); or the Claude connection is turned off
+        for the caller's organizations (`CLAUDE_ACCESS_DISABLED`)
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            error:
+              code: USER_LOGIN_REQUIRED
+              message: "Conversations are only available with a user login (Dashboard or Claude), not with an API key"
+              request_id: "req_abc123"
     RateLimited:
       description: Too many requests for this API key (60/minute or 1,000/hour by default)
       headers:
@@ -2854,8 +4013,10 @@ components:
                 - AGENT_HAS_NUMBER
                 - POOL_EMPTY
                 - NOT_POOL_NUMBER
+                - USER_LOGIN_REQUIRED
                 - RATE_LIMITED
                 - INTERNAL_ERROR
+                - CLAUDE_ACCESS_DISABLED
             message:
               type: string
             details:
@@ -3825,6 +4986,155 @@ components:
           minLength: 1
           maxLength: 100000
 
+    # ── Company Knowledge (organization-wide) ──
+    KnowledgeDocument:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        source_type:
+          type: [string, "null"]
+          description: "`manual` (text, editable here); otherwise a file type or `url`/`website` (content maintained at the source)"
+        status:
+          type: string
+          enum: [pending, processing, ready, error, failed]
+          description: "Processing status, managed by the pipeline"
+        chunk_count:
+          type: [integer, "null"]
+        error_message:
+          type: [string, "null"]
+        created_at:
+          type: [string, "null"]
+          format: date-time
+        updated_at:
+          type: [string, "null"]
+          format: date-time
+        length:
+          type: integer
+          description: "Length of the content in characters"
+        agent_ids:
+          type: array
+          description: "Agents that use this document"
+          items:
+            type: string
+            format: uuid
+
+    KnowledgeDocumentDetail:
+      allOf:
+        - $ref: "#/components/schemas/KnowledgeDocument"
+        - type: object
+          properties:
+            content:
+              type: string
+              description: "The requested page of the content"
+            content_source:
+              type: string
+              enum: [document, chunks]
+              description: "`chunks`: file document without stored text, assembled from its chunks"
+            offset:
+              type: integer
+            limit:
+              type: integer
+            has_more:
+              type: boolean
+            next_offset:
+              type: [integer, "null"]
+
+    KnowledgeDocumentCreate:
+      type: object
+      required: [title, content, agent_ids]
+      properties:
+        title:
+          type: string
+          minLength: 1
+        content:
+          type: string
+          minLength: 1
+        agent_ids:
+          type: array
+          description: "Agents (of this organization) that should use the document"
+          items:
+            type: string
+            format: uuid
+
+    KnowledgeDocumentUpdate:
+      type: object
+      description: "At least one field. `content` and `edits` are mutually exclusive."
+      properties:
+        title:
+          type: string
+          minLength: 1
+        content:
+          type: string
+          minLength: 1
+          description: "Replaces the whole text"
+        edits:
+          type: array
+          minItems: 1
+          items:
+            $ref: "#/components/schemas/KnowledgeEdit"
+        agent_ids:
+          type: array
+          description: "Replaces the grants exactly"
+          items:
+            type: string
+            format: uuid
+
+    KnowledgeEdit:
+      type: object
+      required: [old_text, new_text]
+      properties:
+        old_text:
+          type: string
+          minLength: 1
+          description: "Passage to replace; must occur exactly once"
+        new_text:
+          type: string
+          description: "Replacement (may be empty to remove the passage)"
+
+    KnowledgeAppliedEdit:
+      type: object
+      properties:
+        old_text:
+          type: string
+        new_text:
+          type: string
+        context:
+          type: string
+          description: "The new passage with some surrounding text"
+
+    KnowledgeDocumentVersion:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        created_at:
+          type: string
+          format: date-time
+          description: "When the change was made"
+        title:
+          type: string
+          description: "Title before the change"
+        length:
+          type: integer
+          description: "Length of the earlier content in characters"
+        changed_by:
+          type: [string, "null"]
+          format: uuid
+          description: "User who made the change (null for API keys and background jobs)"
+        changed_by_name:
+          type: [string, "null"]
+        changed_via:
+          type: string
+          enum: [nutzer, claude, system]
+        content:
+          type: string
+          description: "Earlier content (only with `include_content=true`)"
+
     # ── KB Chunk ──
     KbChunk:
       type: object
@@ -3933,12 +5243,115 @@ components:
         deleted_at:
           type: [string, "null"]
           format: date-time
+        outcome:
+          type: [string, "null"]
+          enum: [resolved_by_ai, transferred, callback, caller_hung_up, no_conversation, unresolved, null]
+          description: |
+            Outcome of the call, classified by AI after the call: `resolved_by_ai` (the AI handled
+            the request), `transferred` (transferred to an employee), `callback` (callback request
+            with number taken), `caller_hung_up`, `no_conversation` (caller said nothing),
+            `unresolved` (request remained open). `null` = not classified yet.
+        call_ending:
+          type: [string, "null"]
+          enum: [caller_ended, caller_aborted, caller_hung_up_immediately, agent_ended, transferred, callee_hung_up, unknown, null]
+          description: "How the conversation ended in detail. `null` = not classified yet."
+        is_test:
+          type: boolean
+          description: "Test call (e.g. from the Dashboard's test call)"
+        topic:
+          description: "Topic of the call (set by hand or by the analysis), `null` = no topic"
+          oneOf:
+            - type: "null"
+            - type: object
+              properties:
+                id:
+                  type: string
+                  format: uuid
+                name:
+                  type: [string, "null"]
         created_at:
           type: string
           format: date-time
         updated_at:
           type: string
           format: date-time
+
+    CallStats:
+      type: object
+      properties:
+        from:
+          type: string
+          format: date-time
+        to:
+          type: string
+          format: date-time
+        group_by:
+          type: string
+          enum: [none, day, week, month, weekday, hour]
+        total:
+          type: integer
+        by_outcome:
+          $ref: "#/components/schemas/CallOutcomeCounts"
+        by_call_ending:
+          type: object
+          description: "Count per `call_ending` value; every value is present, also with 0. `not_classified` = `call_ending: null`"
+          additionalProperties:
+            type: integer
+        by_topic:
+          type: array
+          description: "Count per topic, most frequent first; the entry with `topic_id: null` counts calls without a topic"
+          items:
+            type: object
+            properties:
+              topic_id:
+                type: [string, "null"]
+                format: uuid
+              name:
+                type: [string, "null"]
+              count:
+                type: integer
+        duration_seconds:
+          type: object
+          properties:
+            avg:
+              type: number
+              description: "Average over calls with a known duration"
+            total:
+              type: integer
+            count:
+              type: integer
+              description: "Calls with a known duration"
+        series:
+          type: array
+          description: "Only with `group_by` other than `none`"
+          items:
+            type: object
+            properties:
+              period:
+                type: string
+              total:
+                type: integer
+              by_outcome:
+                $ref: "#/components/schemas/CallOutcomeCounts"
+
+    CallOutcomeCounts:
+      type: object
+      description: "Count per `outcome`; every value is present, also with 0. `not_classified` = `outcome: null`"
+      properties:
+        resolved_by_ai:
+          type: integer
+        transferred:
+          type: integer
+        callback:
+          type: integer
+        caller_hung_up:
+          type: integer
+        no_conversation:
+          type: integer
+        unresolved:
+          type: integer
+        not_classified:
+          type: integer
 
     CallDetail:
       description: "Full call details including transcript and audio URL"
@@ -3958,6 +5371,13 @@ components:
               minimum: 1
               maximum: 10
               description: "AI-generated quality score (1-10)"
+            collected_data:
+              type: [object, "null"]
+              additionalProperties: true
+              description: |
+                Information the agent collected during the call (e.g. `name`, `anliegen`,
+                `aktenzeichen`). Keys depend on the agent's workflow; internal technical keys
+                are removed. `null` if nothing was recorded.
 
     # ── Organization ──
     Organization:
@@ -4024,7 +5444,349 @@ components:
             type: string
           description: "Trimmed and de-duplicated; empty array becomes null"
 
+    # ── Topics and Tags ──
+    Topic:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          maxLength: 120
+        description:
+          type: [string, "null"]
+          maxLength: 2000
+          description: "Instruction for the automatic analysis: when a call or message belongs to this topic"
+        is_fallback:
+          type: boolean
+          description: "The fixed fallback topic (\"Sonstiges\"), exactly one per organization; only its description can change"
+        archived_at:
+          type: [string, "null"]
+          format: date-time
+          description: "Set when archived in the Dashboard (no longer selectable); null = active"
+        position:
+          type: integer
+          description: "Sort order (ascending)"
+
+    TopicCreate:
+      type: object
+      required: [name]
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+          description: "Trimmed; must be unique in the organization (case-insensitive)"
+        description:
+          type: [string, "null"]
+          maxLength: 2000
+          description: "Trimmed; empty becomes null"
+
+    TopicUpdate:
+      type: object
+      additionalProperties: false
+      description: "At least one field. Other fields (position, archived_at, is_fallback) are rejected with 400."
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        description:
+          type: [string, "null"]
+          maxLength: 2000
+
+    TopicUpdateResult:
+      type: object
+      properties:
+        topic:
+          $ref: "#/components/schemas/Topic"
+        previous:
+          type: object
+          description: "Values before the change"
+          properties:
+            name:
+              type: string
+            description:
+              type: [string, "null"]
+
+    TagInfo:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          maxLength: 100
+        is_prio:
+          type: boolean
+          description: "Priority tag (highlighted in the Dashboard)"
+        position:
+          type: integer
+          description: "Sort order (ascending)"
+
+    Tag:
+      allOf:
+        - $ref: "#/components/schemas/TagInfo"
+        - type: object
+          properties:
+            usage_count:
+              type: integer
+              description: "Number of contacts carrying this tag (case-insensitive)"
+
+    TagCreate:
+      type: object
+      required: [name]
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: "Trimmed; must be unique in the organization (case-insensitive)"
+        is_prio:
+          type: boolean
+          default: false
+
+    TagUpdate:
+      type: object
+      additionalProperties: false
+      description: "At least one field. Other fields (position) are rejected with 400."
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: "New name; also changed on every contact of the organization"
+        is_prio:
+          type: boolean
+
+    TagUpdateResult:
+      type: object
+      properties:
+        tag:
+          $ref: "#/components/schemas/TagInfo"
+        previous:
+          type: object
+          description: "Values before the change"
+          properties:
+            name:
+              type: string
+            is_prio:
+              type: boolean
+        contacts_updated:
+          type: integer
+          description: "Contacts whose tag was renamed (0 if the name did not change)"
+
     # ── API Key ──
+    # ── Conversations ──
+    ConversationChannel:
+      type: string
+      enum: [whatsapp, email, sms, web_chat, telegram, instagram]
+
+    ConversationStatus:
+      type: string
+      enum: [open, pending, snoozed, escalated_to_human, resolved]
+      description: "`pending` = waiting for the customer, `escalated_to_human` = handed over to an employee"
+
+    Conversation:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        channel:
+          $ref: "#/components/schemas/ConversationChannel"
+        channel_name:
+          type: [string, "null"]
+          description: Name of the channel endpoint (e.g. the mailbox or WhatsApp number)
+        status:
+          $ref: "#/components/schemas/ConversationStatus"
+        priority:
+          type: [string, "null"]
+          enum: [low, medium, high, urgent, null]
+        contact:
+          type: [object, "null"]
+          properties:
+            id:
+              type: string
+              format: uuid
+            name:
+              type: [string, "null"]
+            phone:
+              type: [string, "null"]
+            email:
+              type: [string, "null"]
+        topic:
+          type: [object, "null"]
+          properties:
+            id:
+              type: string
+              format: uuid
+            name:
+              type: [string, "null"]
+        summary:
+          type: [string, "null"]
+          description: AI-generated summary of the conversation
+        subject:
+          type: [string, "null"]
+          description: For email, the subject of the first message; otherwise `null`
+        message_count:
+          type: integer
+          description: Messages without system events
+        created_at:
+          type: string
+          format: date-time
+        last_activity_at:
+          type: string
+          format: date-time
+        resolved_at:
+          type: [string, "null"]
+          format: date-time
+        thread_id:
+          type: string
+          format: uuid
+          description: Groups conversations of the same request across channels
+
+    ConversationMessage:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        role:
+          type: string
+          enum: [contact, agent, human_operator, system]
+          description: "Sender: `contact` = customer, `agent` = AI agent, `human_operator` = employee"
+        content_type:
+          type: string
+          enum: [text, image, file, template, audio]
+        text:
+          type: [string, "null"]
+          description: Message text (emails converted from HTML to plain text)
+        subject:
+          type: string
+          description: Email subject (only present when the message has one)
+        created_at:
+          type: string
+          format: date-time
+        attachments:
+          type: array
+          items:
+            type: object
+            properties:
+              name:
+                type: [string, "null"]
+              mime:
+                type: [string, "null"]
+              bytes:
+                type: [integer, "null"]
+              transcript:
+                type: string
+                description: Transcript of a voice message (only present when available)
+
+    ConversationDetail:
+      allOf:
+        - $ref: "#/components/schemas/Conversation"
+        - type: object
+          properties:
+            messages:
+              type: array
+              items:
+                $ref: "#/components/schemas/ConversationMessage"
+            messages_pagination:
+              type: object
+              properties:
+                offset:
+                  type: integer
+                limit:
+                  type: integer
+                total:
+                  type: integer
+                has_more:
+                  type: boolean
+
+    ConversationChannelCounts:
+      type: object
+      description: "Count per channel; every channel is present, also with 0"
+      properties:
+        whatsapp:
+          type: integer
+        email:
+          type: integer
+        sms:
+          type: integer
+        web_chat:
+          type: integer
+        telegram:
+          type: integer
+        instagram:
+          type: integer
+
+    ConversationStats:
+      type: object
+      properties:
+        from:
+          type: string
+          format: date-time
+        to:
+          type: string
+          format: date-time
+        group_by:
+          type: string
+          enum: [none, day, week, month, weekday, hour]
+        channel:
+          type: [string, "null"]
+        total:
+          type: integer
+          description: Conversations started in the range
+        by_channel:
+          $ref: "#/components/schemas/ConversationChannelCounts"
+        by_status:
+          type: object
+          description: "Count per status; every status is present, also with 0"
+          additionalProperties:
+            type: integer
+        by_topic:
+          type: array
+          description: "Count per topic, most frequent first; the entry with `topic_id: null` counts conversations without a topic"
+          items:
+            type: object
+            properties:
+              topic_id:
+                type: [string, "null"]
+                format: uuid
+              name:
+                type: [string, "null"]
+              count:
+                type: integer
+        messages:
+          type: object
+          description: "Messages sent in the range (without system events); `total` also includes the rare system messages"
+          properties:
+            total:
+              type: integer
+            from_contact:
+              type: integer
+            from_agent:
+              type: integer
+            from_human:
+              type: integer
+        series:
+          type: array
+          description: "Only with `group_by` other than `none`"
+          items:
+            type: object
+            properties:
+              period:
+                type: string
+              total:
+                type: integer
+              by_channel:
+                $ref: "#/components/schemas/ConversationChannelCounts"
+
     ApiKeyInfo:
       type: object
       description: "API key metadata (the actual key value is never returned after creation)"

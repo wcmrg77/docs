@@ -137,8 +137,18 @@
                 ]
               },
               {
+                "group": "Company Knowledge",
+                "pages": [
+                  "api-reference/company-knowledge/list-company-knowledge-documents",
+                  "api-reference/company-knowledge/create-a-company-knowledge-document",
+                  "api-reference/company-knowledge/get-a-company-knowledge-document",
+                  "api-reference/company-knowledge/update-a-company-knowledge-document",
+                  "api-reference/company-knowledge/list-previous-versions-of-a-document"
+                ]
+              },
+              {
                 "group": "Calls",
-                "pages": ["api-reference/calls/list-calls", "api-reference/calls/get-call-details"]
+                "pages": ["api-reference/calls/list-calls", "api-reference/calls/get-call-statistics", "api-reference/calls/get-call-details"]
               },
               {
                 "group": "Performance",
@@ -155,6 +165,25 @@
                 ]
               },
               {
+                "group": "Topics and Tags",
+                "pages": [
+                  "api-reference/topics-and-tags/list-topics",
+                  "api-reference/topics-and-tags/create-a-topic",
+                  "api-reference/topics-and-tags/update-a-topic",
+                  "api-reference/topics-and-tags/list-tags",
+                  "api-reference/topics-and-tags/create-a-tag",
+                  "api-reference/topics-and-tags/update-a-tag"
+                ]
+              },
+              {
+                "group": "Conversations",
+                "pages": [
+                  "api-reference/conversations/list-conversations",
+                  "api-reference/conversations/get-conversation-statistics",
+                  "api-reference/conversations/get-a-conversation"
+                ]
+              },
+              {
                 "group": "API Keys",
                 "pages": [
                   "api-reference/api-keys/list-api-keys",
@@ -167,7 +196,7 @@
           },
           {
             "group": "Guides",
-            "pages": ["guides/pagination", "guides/error-handling", "guides/rate-limiting", "guides/webhooks"]
+            "pages": ["guides/claude", "guides/pagination", "guides/error-handling", "guides/rate-limiting", "guides/webhooks"]
           },
           {
             "group": "Code Examples",

@@ -35,6 +35,9 @@ Every error response follows this structure:
 | `401` | `UNAUTHORIZED` | Missing, invalid, inactive, or expired API key |
 | `403` | `FORBIDDEN` | API key lacks required permission |
 | `403` | `AGENT_NOT_ACCESSIBLE` | Agent is outside the key's `allowed_agent_ids` |
+| `403` | `READ_ONLY_CLIENT` | A connected app ([Claude](/guides/claude)) tried an operation it may not perform — it may only read and create contacts |
+| `403` | `CLAUDE_ACCESS_DISABLED` | The [Claude connection](/guides/claude) is disabled for all of the user's organizations |
+| `403` | `USER_LOGIN_REQUIRED` | The endpoint (conversations) is only available with a user login, not with an API key |
 | `404` | `NOT_FOUND` | Resource does not exist or is not accessible |
 | `409` | `CONFLICT` | Resource already exists (e.g., duplicate tool name) or contradicts a linked record |
 | `429` | `RATE_LIMITED` | Too many requests — see [Rate Limiting](/guides/rate-limiting) |

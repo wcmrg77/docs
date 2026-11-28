@@ -1,6 +1,6 @@
 ---
 title: "Calls"
-description: "Read call records, transcripts, and audio URLs"
+description: "Read call records, transcripts, outcomes and statistics"
 ---
 
 Calls are read-only records created by the system when an agent handles a phone call. The API provides two levels of detail: a summary view (list) and a full detail view (individual call).
@@ -14,6 +14,8 @@ Calls are read-only records created by the system when an agent handles a phone 
 | `transcript` | — | yes |
 | `audio_file_url` | — | yes |
 | `final_score` | — | yes |
+| `outcome`, `call_ending`, `is_test`, `topic` | yes | yes |
+| `collected_data` | — | yes |
 
 ## Data model
 
@@ -34,6 +36,10 @@ Calls are read-only records created by the system when an agent handles a phone 
 | `agent_id` | uuid | Agent that handled the call |
 | `is_purged` | boolean | Whether sensitive data has been purged |
 | `deleted_at` | datetime | Soft-delete timestamp (null if not deleted) |
+| `outcome` | string | Outcome classified by AI after the call — see [Outcome values](#outcome-values); `null` = not classified yet |
+| `call_ending` | string | How the conversation ended in detail — see [Call ending values](#call-ending-values); `null` = not classified yet |
+| `is_test` | boolean | Test call (e.g. the Dashboard's test call) |
+| `topic` | object | `{ "id": uuid, "name": string }` of the call's topic, `null` = no topic |
 | `created_at` | datetime | Call start timestamp |
 | `updated_at` | datetime | Last update timestamp |
 
@@ -44,6 +50,33 @@ Calls are read-only records created by the system when an agent handles a phone 
 | `transcript` | string | JSON string of conversation `[{"role":"agent","text":"..."},...]` |
 | `audio_file_url` | string | Recording URL as stored by the voice agent. It is not re-signed by the API and may have expired — use the Dashboard for playback |
 | `final_score` | number | AI-generated quality score (1-10) |
+| `collected_data` | object | Information the agent collected during the call (e.g. `name`, `anliegen`, `aktenzeichen`). Keys depend on the agent's workflow; internal technical keys are removed. `null` if nothing was recorded |
+
+### Outcome values
+
+| Value | Meaning |
+|-------|---------|
+| `resolved_by_ai` | The AI handled the request itself |
+| `transferred` | Transferred to an employee |
+| `callback` | Callback request with number taken |
+| `caller_hung_up` | Caller hung up |
+| `no_conversation` | No conversation (caller said nothing) |
+| `unresolved` | Request remained open |
+| `null` | Not classified yet (filter value `not_classified`) |
+
+The outcome is an AI classification. It is available for calls since 21 November 2026; older calls are usually `null`.
+
+### Call ending values
+
+| Value | Meaning |
+|-------|---------|
+| `caller_ended` | Caller ended the conversation normally |
+| `caller_aborted` | Caller aborted the conversation |
+| `caller_hung_up_immediately` | Caller hung up right away without saying anything |
+| `agent_ended` | Agent ended the conversation |
+| `transferred` | Transferred successfully |
+| `callee_hung_up` | The called party hung up (outbound) |
+| `unknown` | Unknown |
 
 ## Endpoints
 
@@ -67,11 +100,39 @@ Soft-deleted calls are excluded by default. Calls that were permanently deleted 
 | `phone_number` | string | Exact match on caller phone number |
 | `search` | string | Search in customer name, phone number, or summary |
 | `include_deleted` | boolean | Include soft-deleted calls (default: `false`) |
+| `outcome` | string | One of the [outcome values](#outcome-values), or `not_classified` |
+| `is_test` | boolean | `true` only test calls, `false` without test calls (default: all) |
+| `topic_id` | uuid | Only calls with this topic |
 
 ```bash
 # Calls from the last 7 days that haven't been processed
 curl -H "X-API-Key: $TP_KEY" \
   "$TP_BASE/agents/{agentId}/calls?from=2026-03-15T00:00:00Z&done=false"
+```
+
+### Call statistics
+
+```
+GET /v1/agents/{agentId}/calls/stats
+```
+
+**Permission:** `calls:read`
+
+Counts the agent's calls in a time range — counted like the list (no soft-deleted or permanently deleted calls), test calls excluded by default, periods in `Europe/Berlin`.
+
+| Parameter | Type | Description |
+|-----------|------|-------------|
+| `from` | datetime | **Required.** Start of the range (ISO 8601, inclusive) |
+| `to` | datetime | **Required.** End of the range (inclusive), at most 400 days after `from` |
+| `group_by` | string | `none` (default), `day`, `week`, `month`, `weekday`, `hour` — adds a `series` |
+| `is_test` | string | `false` (default) without test calls, `true` only test calls, `all` both |
+
+The response contains `total`, `by_outcome` (every outcome plus `not_classified`, also with 0), `by_call_ending`, `by_topic` (`[{ topic_id, name, count }]`, `topic_id: null` = no topic), `duration_seconds` (`avg`, `total`, `count` of calls with a known duration) and, with grouping, `series` (`[{ period, total, by_outcome }]`; periods without calls are included with 0).
+
+```bash
+# Calls per day in November, by outcome
+curl -H "X-API-Key: $TP_KEY" \
+  "$TP_BASE/agents/{agentId}/calls/stats?from=2026-11-01T00:00:00%2B01:00&to=2026-11-30T23:59:59%2B01:00&group_by=day"
 ```
 
 ### Get call details
@@ -106,6 +167,11 @@ Returns full call details including transcript and audio URL.
   "is_purged": false,
   "deleted_at": null,
   "agent_id": "550e8400-e29b-41d4-a716-446655440000",
+  "outcome": "resolved_by_ai",
+  "call_ending": "caller_ended",
+  "is_test": false,
+  "topic": { "id": "8d3f2c1a-5b6e-4f70-9a81-0c2d3e4f5a6b", "name": "Rechnung" },
+  "collected_data": { "anliegen": "Frage zu Rechnung #1234", "aktenzeichen": "RE-1234" },
   "created_at": "2026-03-19T10:30:00Z",
   "updated_at": "2026-03-19T10:35:00Z"
 }

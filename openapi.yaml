@@ -2625,6 +2625,7 @@ paths:
             example:
               name: "Rechnung"
               description: "Fragen zu Rechnungen, Mahnungen und Zahlungen"
+              is_prio: true
       responses:
         "201":
           description: Created topic
@@ -2677,8 +2678,10 @@ paths:
       tags: [Topics and Tags]
       summary: Update a topic
       description: |
-        Changes `name` and/or `description`. Archiving, deleting and reordering are not available
-        here (Dashboard only). The fallback topic ("Sonstiges") can only change its description.
+        Changes `name`, `description` and/or `is_prio`. Archiving, deleting and reordering are not available
+        here (Dashboard only). The fallback topic ("Sonstiges") can only change its description and `is_prio`.
+        `is_prio` can also be set on an archived topic; it only takes effect once the topic is restored.
+        Prio topics are being rolled out: the value is stored now and takes effect once prio topics are available in the Dashboard.
         A changed description affects calls and messages analysed from now on; existing ones stay as they are.
         The response contains the previous values. Roles as for creating.
 
@@ -2695,8 +2698,15 @@ paths:
           application/json:
             schema:
               $ref: "#/components/schemas/TopicUpdate"
-            example:
-              description: "Fragen zu Rechnungen, Mahnungen, Zahlungen und Gutschriften"
+            examples:
+              description:
+                summary: Change the description
+                value:
+                  description: "Fragen zu Rechnungen, Mahnungen, Zahlungen und Gutschriften"
+              prio:
+                summary: Mark as prio topic
+                value:
+                  is_prio: true
       responses:
         "200":
           description: Updated topic with the previous values
@@ -5465,6 +5475,9 @@ components:
           type: [string, "null"]
           format: date-time
           description: "Set when archived in the Dashboard (no longer selectable); null = active"
+        is_prio:
+          type: boolean
+          description: "Prio topic (star): calls and messages with this topic are listed at the top of the work lists while they are waiting for a reply. Has no effect while the topic is archived. Takes effect once prio topics are available in the Dashboard; until then the value is only stored."
         position:
           type: integer
           description: "Sort order (ascending)"
@@ -5483,6 +5496,10 @@ components:
           type: [string, "null"]
           maxLength: 2000
           description: "Trimmed; empty becomes null"
+        is_prio:
+          type: boolean
+          default: false
+          description: "Prio topic (star): calls and messages with this topic are listed at the top of the work lists while they are waiting for a reply. Takes effect once prio topics are available in the Dashboard; until then the value is only stored."
 
     TopicUpdate:
       type: object
@@ -5496,6 +5513,9 @@ components:
         description:
           type: [string, "null"]
           maxLength: 2000
+        is_prio:
+          type: boolean
+          description: "Prio topic (star): calls and messages with this topic are listed at the top of the work lists while they are waiting for a reply. Can be set on an archived topic; takes effect once it is restored. Takes effect once prio topics are available in the Dashboard; until then the value is only stored."
 
     TopicUpdateResult:
       type: object
@@ -5510,6 +5530,8 @@ components:
               type: string
             description:
               type: [string, "null"]
+            is_prio:
+              type: boolean
 
     TagInfo:
       type: object

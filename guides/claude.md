@@ -72,16 +72,17 @@ Beispiele:
 
 ### Themen und Tags
 
-- Die Themenliste deiner Organisation lesen: Name, Beschreibung und ob das Thema fest ist („Sonstiges“). Archivierte Themen auf Nachfrage.
+- Die Themenliste deiner Organisation lesen: Name, Beschreibung, Prio und ob das Thema fest ist („Sonstiges“). Archivierte Themen auf Nachfrage.
 - Die Tag-Liste lesen: Name, Prio und wie viele Kontakte den Tag tragen.
-- **Themen anlegen und ändern** (Name und Beschreibung) sowie **Tags anlegen und ändern** (Name und Prio).
+- **Themen anlegen und ändern** (Name, Beschreibung und Prio) sowie **Tags anlegen und ändern** (Name und Prio).
 
 Anlegen und ändern dürfen nur die Rollen, die Themen und Tags auch im Dashboard pflegen: Admins deiner Organisation und das TalkPilot-Team. Mitarbeiter-Rollen können über Claude nur lesen.
 
 Gut zu wissen:
 
 - Die **Beschreibung eines Themas** sagt der automatischen Auswertung, wann ein Anruf oder eine Nachricht zu diesem Thema gehört. Eine Änderung wirkt auf alle künftig ausgewerteten Vorgänge deiner Organisation, bisherige bleiben unverändert. Claude zeigt dir nach jeder Änderung den alten und den neuen Stand.
-- Bei „Sonstiges“ lässt sich nur die Beschreibung ändern.
+- Bei „Sonstiges“ lässt sich nur die Beschreibung ändern (und die Prio).
+- **Prio-Themen** (Stern) wirken, sobald sie im Dashboard verfügbar sind; bis dahin speichert TalkPilot die Prio nur. Dann stehen Vorgänge mit einem Prio-Thema in den Arbeitslisten oben, solange sie auf eine Antwort warten. Bei einem archivierten Thema wirkt die Prio erst, wenn du es wiederherstellst.
 - **Einen Tag umbenennen** ändert ihn an allen Kontakten mit. Claude nennt dir die Zahl der betroffenen Kontakte. Rückgängig machst du das, indem du den Tag zurück umbenennst.
 - Löschen, Archivieren und die Reihenfolge ändern gehen nur im Dashboard.
 
@@ -89,6 +90,7 @@ Beispiele:
 
 - „Schau dir die Anrufe unter ‚Sonstiges‘ der letzten Woche an, schlag mir neue Themen mit Beschreibung vor und leg sie nach meinem Okay an.“
 - „Benenne den Tag ‚VIP‘ in ‚Premium‘ um und markiere ihn als Prio.“
+- „Markiere das Thema ‚Reklamation‘ als Prio.“
 
 ### Mitarbeiter und Weiterleitung
 

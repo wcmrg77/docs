@@ -81,7 +81,11 @@
               },
               {
                 "group": "Workflow",
-                "pages": ["api-reference/workflow/get-workflow", "api-reference/workflow/replace-workflow"]
+                "pages": [
+                  "api-reference/workflow/get-workflow",
+                  "api-reference/workflow/replace-workflow",
+                  "api-reference/workflow/undo-last-workflow-change"
+                ]
               },
               {
                 "group": "Tools",

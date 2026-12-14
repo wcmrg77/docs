@@ -29,7 +29,7 @@ Danach steht TalkPilot in Claude als Connector bereit. In einem Chat kannst du i
 
 ## Was Claude kann
 
-Claude liest über die Verbindung vor allem. Ändern kann Claude nur drei Dinge: neue Kontakte anlegen sowie – für Admins – Themen und Tags und Dokumente im Unternehmenswissen anlegen und ändern. Löschen kann Claude nichts.
+Claude liest über die Verbindung vor allem. Ändern kann Claude nur drei Dinge: neue Kontakte anlegen sowie – für Admins – Themen und Tags und Dokumente im Unternehmenswissen anlegen und ändern. Löschen kann Claude nichts. Admins von TalkPilot richten über Claude außerdem [Agenten](#agenten) ein.
 
 ### Anrufe und Kennzahlen
 
@@ -51,7 +51,7 @@ Diese Einordnung gibt es seit dem 21. November 2026. Ältere Anrufe stehen meist
 
 ### Nachrichten
 
-- Schriftliche Unterhaltungen auflisten und durchsuchen: WhatsApp, E-Mail und Webchat, ebenso SMS, Telegram und Instagram, falls angebunden. Filtern lässt sich nach Kanal, Status, Zeitraum, Thema und Kontakt. Die Suche läuft über die Zusammenfassung und die Kontaktangaben (Name, Telefonnummer, E-Mail), nicht über den vollen Nachrichtentext.
+- Schriftliche Unterhaltungen auflisten und durchsuchen: WhatsApp, E-Mail und Website-Chat, ebenso SMS, Telegram und Instagram, falls angebunden. Filtern lässt sich nach Kanal, Status, Zeitraum, Thema und Kontakt. Die Suche läuft über die Zusammenfassung und die Kontaktangaben (Name, Telefonnummer, E-Mail), nicht über den vollen Nachrichtentext.
 - Eine Unterhaltung mit allen Nachrichten lesen: wer was geschrieben hat (Kunde, KI-Agent, Mitarbeiter), bei E-Mails mit Betreff. Anhänge sieht Claude nur mit Name, Typ und Größe, Sprachnachrichten mit ihrem Transkript. Dateien selbst gehen nicht an Claude. Sehr lange Verläufe liest Claude in Abschnitten.
 - Kennzahlen zählen: Unterhaltungen nach Kanal, Status und Thema, dazu die Nachrichten nach Absender – auch als Verlauf je Tag, Woche, Monat, Wochentag oder Stunde.
 
@@ -63,7 +63,7 @@ Beispiele:
 
 - „Wie viele WhatsApp-Anfragen hatten wir letzte Woche, und worum ging es?“
 - „Fass mir die offenen E-Mails von heute zusammen.“
-- „Zeig mir den ganzen Webchat-Verlauf mit Frau Muster von gestern.“
+- „Zeig mir den ganzen Website-Chat-Verlauf mit Frau Muster von gestern.“
 
 ### Kontakte
 
@@ -100,6 +100,23 @@ Beispiele:
 ### Agenten
 
 - Die Grunddaten deiner Telefonagenten: Name, Rufnummer, aktiv, Sprache. Prompts und technische Einstellungen gehen nicht an Claude.
+
+#### Agenten anlegen und bearbeiten (nur Admins von TalkPilot)
+
+Das steht nur Super-Admins und Dev-Admins offen. Allen anderen antwortet Claude: „Agenten richten in deiner Organisation nur Admins von TalkPilot ein.“ Für einzelne Organisationen sind Änderungen an Agenten über Claude ganz gesperrt.
+
+- **Agent:** lesen, anlegen und ändern – Name, Sprache, Anrede, Begrüßung, Grundtext, Stimme und Sprechtempo. Ein neuer Agent ist zuerst nicht aktiv. Sprachmodell und Webhooks gehen nur im Dashboard.
+- **Ablauf:** Schritte lesen, anlegen, ändern, verschieben und löschen, einzeln oder mehrere auf einmal. Je Schritt legst du fest, welche Werkzeuge der Agent nutzen darf. TalkPilot prüft vor dem Speichern, ob der Ablauf zusammenpasst, und sagt sonst je Schritt, was fehlt.
+- **Werkzeuge:** weiterleiten, eine Angabe erfragen, auflegen und den Widerspruch gegen die Aufzeichnung annehmen. Weiterleitungen gehen nur an deutsche Festnetz- und Mobilnummern. Andere Werkzeuge richtest du im Dashboard ein, dort löschst du Werkzeuge auch.
+- **Telefonnummer:** eine freie Nummer zuweisen. Das kostet Geld, deshalb fragt Claude vorher nach.
+
+**Änderungen wirken live**, sobald der Agent aktiv ist und eine Nummer hat. Die letzte Änderung am Ablauf nimmt Claude auf Wunsch zurück. Für Begrüßung und Grundtext gibt es keinen Verlauf; Claude nennt beim Ändern den vorigen Text. Hat jemand den Ablauf inzwischen im Dashboard geändert, speichert Claude nichts und liest ihn zuerst neu.
+
+Beispiele:
+
+- „Leg einen Agenten für die Praxis Muster an: Deutsch, per Sie. Er fragt nach dem Anliegen, nimmt Terminwünsche und Rezepte auf und bietet sonst einen Rückruf an.“
+- „Im Schritt ‚Rückruf‘ soll der Agent nicht mehr weiterleiten dürfen.“
+- „Nimm die letzte Änderung am Ablauf zurück.“
 
 ### Unternehmenswissen
 
@@ -148,7 +165,7 @@ TalkPilot kann die Claude-Verbindung für eine ganze Organisation abschalten. Da
 
 - Die Daten, die Claude abfragt (z. B. Anrufzusammenfassungen, Transkripte, Nachrichten mit Endkunden, Kontaktdaten), werden in dein Claude-Konto bei Anthropic übertragen. Für die Verarbeitung dort gelten die Bedingungen deines Claude-Kontos.
 - Claude sieht nur die Organisationen, in denen du Mitglied bist und für die die Verbindung erlaubt ist.
-- Was Claude darf, entspricht deiner Rolle im Dashboard – mit der Einschränkung, dass Claude außer neuen Kontakten, Themen und Tags und dem Unternehmenswissen nichts anlegen oder ändern kann.
+- Was Claude darf, entspricht deiner Rolle im Dashboard – mit der Einschränkung, dass Claude außer neuen Kontakten, Themen und Tags und dem Unternehmenswissen nichts anlegen oder ändern kann (bei Admins von TalkPilot zusätzlich Agenten).
 - Frag im Zweifel in deiner Organisation nach, ob Anruferdaten in ein Claude-Konto übertragen werden dürfen.
 
 ## Verwandte Seiten

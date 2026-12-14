@@ -58,7 +58,7 @@ caller name, number, date, callback number, subject, summary, an audio link and 
 Rules:
 
 - The action only appears when **Forward calls by email** is enabled for the organization
-  (Settings → Organization).
+  (Settings → Forwarding & calendar).
 - The recipient is always exactly the assigned employee — never a distribution list. Without an
   assignment, or when the assigned employee has no email address on file, the button stays
   disabled and says why.

@@ -214,6 +214,11 @@ paths:
         `phone_number`, `created_by`, `id` and unknown fields are rejected with
         `400 VALIDATION_ERROR`. An `organization_id` you are not a member of
         returns `404 NOT_FOUND`.
+
+        **dev_admin:** the language model is set by TalkPilot. A `dev_admin` may
+        omit `llm_provider`/`llm_model` or send exactly `azure`/`gpt-4.1`, and
+        may set `stt_provider` only to `soniox` or `flux` (or omit it). Anything
+        else is rejected with `403 FORBIDDEN`, one `details` entry per field.
       requestBody:
         required: true
         content:
@@ -239,11 +244,38 @@ paths:
         "403":
           description: |
             Called with an API key, or the dashboard role is not `super_admin`/`dev_admin`.
+
+            dev_admin: `llm_provider`/`llm_model` other than `azure`/`gpt-4.1`, or a
+            `stt_provider` other than `soniox`/`flux`.
+
+            [Claude connection](/guides/claude): only `organization_id`, `name`, `prompt`,
+            `greeting`, `language`, `formality`, `voice_id`, `speaking_rate` and `is_active`
+            may be sent; any other field is rejected with one `details` entry. For some
+            organizations agents cannot be changed over this connection at all
+            (`WORKFLOW_LOCKED`).
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
               examples:
+                claudeField:
+                  value:
+                    error:
+                      code: FORBIDDEN
+                      message: "Not available for connected apps"
+                      details:
+                        - field: llm_model
+                          message: "„llm_model“ lässt sich über Claude nicht setzen, nur im Dashboard."
+                      request_id: "req_abc123"
+                devAdminModel:
+                  value:
+                    error:
+                      code: FORBIDDEN
+                      message: "Insufficient role for fields"
+                      details:
+                        - field: llm_model
+                          message: "dev_admin may not change 'llm_model'"
+                      request_id: "req_abc123"
                 apiKey:
                   value:
                     error:
@@ -321,7 +353,7 @@ paths:
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
-          $ref: "#/components/responses/Forbidden"
+          $ref: "#/components/responses/ForbiddenAgentRead"
         "429":
           $ref: "#/components/responses/RateLimited"
 
@@ -380,7 +412,7 @@ paths:
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
-          $ref: "#/components/responses/ForbiddenClientAdmin"
+          $ref: "#/components/responses/ForbiddenAgentUpdate"
         "429":
           $ref: "#/components/responses/RateLimited"
 
@@ -501,6 +533,9 @@ paths:
         "403":
           description: |
             Called with an API key, or the dashboard role is not `super_admin`/`dev_admin`.
+
+            [Claude connection](/guides/claude): for some organizations agents cannot be
+            changed over this connection at all (`WORKFLOW_LOCKED`).
           content:
             application/json:
               schema:
@@ -615,7 +650,10 @@ paths:
       summary: Get workflow
       description: |
         Returns the multi-state conversation flow of an agent. Single-prompt
-        agents have no workflow — `workflow` is `null` for them.
+        agents have no workflow — `workflow` and `revision` are `null` for them.
+
+        Send the returned `revision` back as `expected_revision` when you save,
+        so you never overwrite a change made in the meantime.
       parameters:
         - $ref: "#/components/parameters/AgentId"
       responses:
@@ -630,7 +668,7 @@ paths:
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
-          $ref: "#/components/responses/Forbidden"
+          $ref: "#/components/responses/ForbiddenAgentRead"
         "429":
           $ref: "#/components/responses/RateLimited"
 
@@ -647,6 +685,36 @@ paths:
         The workflow is validated against the same rules the voice runtime
         enforces. An invalid workflow is rejected with `400 VALIDATION_ERROR`
         listing every problem found, and nothing is written.
+
+        After that the flow itself is checked. Each problem has a `code` and the
+        affected `step_id`:
+
+        - `nicht_erreichbar`: no path leads from the first step to this step
+        - `werkzeug_unbekannt`: a name in `tools` is not a tool of this agent
+        - `weiterleitung_verweist`: a transfer tool switches to a missing step
+          when the transfer fails (`config.on_failure_workflow_step`)
+        - `werkzeug_ausgeschaltet`: the tool is disabled (never blocks)
+
+        Only problems the stored workflow did not already have lead to `400`.
+        All others are returned in `hinweise` and the workflow is saved.
+
+        Tool names are stored the way the runtime uses them: umlauts are
+        transliterated and other characters outside `a-z A-Z 0-9 _ . -` removed.
+
+        **Concurrent changes:** send the `revision` you read as
+        `expected_revision`. If the stored workflow is different by now, the
+        response is `409 WORKFLOW_CHANGED` and nothing is written.
+
+        **Protected steps (login only):** steps may carry further fields that
+        secure the flow (e.g. `gate_requires`). With a login (Dashboard) a missing
+        field is filled in from the stored workflow; changing or adding one, or
+        removing a protected step, is rejected with `403 WORKFLOW_PROTECTED`.
+        If the stored workflow has protected steps, its first step must also stay
+        the first one, because every call starts there.
+        API keys may set these fields; a field they leave out is removed.
+
+        The previous version is kept (the last 20 per agent), see
+        `POST /v1/agents/{agentId}/workflow/undo`.
       parameters:
         - $ref: "#/components/parameters/AgentId"
       requestBody:
@@ -663,6 +731,12 @@ paths:
                       oneOf:
                         - $ref: "#/components/schemas/Workflow"
                         - type: "null"
+                    expected_revision:
+                      type: [string, "null"]
+                      description: |
+                        `revision` from the last read; `null` if the agent had no workflow.
+                        Leave it out to save without this check. If you send the workflow
+                        object itself, put it next to `name` and `steps`.
             examples:
               replace:
                 summary: Replace the flow
@@ -687,21 +761,129 @@ paths:
                 summary: Remove the workflow
                 value:
                   workflow: null
+                  expected_revision: "9f2c41d07ab35e68"
       responses:
         "200":
           description: Stored workflow
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/WorkflowResponse"
+                $ref: "#/components/schemas/WorkflowWriteResponse"
         "400":
-          $ref: "#/components/responses/ValidationError"
+          description: |
+            The workflow is invalid (`VALIDATION_ERROR`). `details` lists every problem; problems
+            of the flow also have `code` and `step_id`, and `tool` if a tool is affected.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              examples:
+                flow:
+                  summary: Problems in the flow
+                  value:
+                    error:
+                      code: VALIDATION_ERROR
+                      message: "Invalid workflow definition"
+                      details:
+                        - field: "steps[2]"
+                          message: "Zum Schritt „Termin buchen“ führt kein Weg. Trage ihn bei einem anderen Schritt als Folgeschritt ein."
+                          code: nicht_erreichbar
+                          step_id: termin_buchen
+                      request_id: "req_abc123"
+                form:
+                  summary: Missing or wrong fields
+                  value:
+                    error:
+                      code: VALIDATION_ERROR
+                      message: "Invalid workflow definition"
+                      details:
+                        - field: "steps[0].completion"
+                          message: "Required, must be a non-empty string"
+                      request_id: "req_abc123"
         "404":
           $ref: "#/components/responses/NotFound"
+        "409":
+          description: The workflow was changed since it was read
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                error:
+                  code: WORKFLOW_CHANGED
+                  message: "The workflow was changed in the meantime. Read it again, then apply your change to the current version."
+                  request_id: "req_abc123"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
-          $ref: "#/components/responses/ForbiddenClientAdmin"
+          $ref: "#/components/responses/ForbiddenWorkflowWrite"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /v1/agents/{agentId}/workflow/undo:
+    post:
+      operationId: undoWorkflowChange
+      tags: [Workflow]
+      summary: Undo last workflow change
+      description: |
+        Restores the version of the workflow from before the last change, no matter
+        where the change was made. If the agent had no workflow before, it has none
+        afterwards. Calling it a second time brings the change back.
+
+        The restored version is not blocked by problems in the flow (e.g. a tool that
+        was deleted since); they are returned in `hinweise`. Protected steps are
+        treated as in `PUT /v1/agents/{agentId}/workflow`.
+
+        If restoring would not change anything (e.g. only protected fields differ, which
+        stay as they are with a login), the response is `409 NO_WORKFLOW_VERSION`.
+      parameters:
+        - $ref: "#/components/parameters/AgentId"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                expected_revision:
+                  type: [string, "null"]
+                  description: "Only undo if the stored workflow still has this `revision`"
+            example:
+              expected_revision: "9f2c41d07ab35e68"
+      responses:
+        "200":
+          description: Restored workflow
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkflowWriteResponse"
+        "400":
+          description: |
+            Invalid body, or the earlier version is not a valid workflow (`VALIDATION_ERROR`)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: |
+            There is no earlier version or restoring it would change nothing
+            (`NO_WORKFLOW_VERSION`), or the workflow was changed since it was read
+            (`WORKFLOW_CHANGED`)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                error:
+                  code: NO_WORKFLOW_VERSION
+                  message: "There is no earlier version of this workflow to go back to."
+                  request_id: "req_abc123"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/ForbiddenWorkflowWrite"
         "429":
           $ref: "#/components/responses/RateLimited"
 
@@ -748,7 +930,7 @@ paths:
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
-          $ref: "#/components/responses/Forbidden"
+          $ref: "#/components/responses/ForbiddenAgentRead"
         "429":
           $ref: "#/components/responses/RateLimited"
 
@@ -907,7 +1089,7 @@ paths:
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
-          $ref: "#/components/responses/Forbidden"
+          $ref: "#/components/responses/ForbiddenAgentRead"
         "429":
           $ref: "#/components/responses/RateLimited"
 
@@ -2009,6 +2191,12 @@ paths:
           schema:
             type: string
             format: uuid
+        - name: direction
+          in: query
+          description: "Filter by direction (see `direction` in the Call schema): `inbound` or `outbound`. Omit for all calls."
+          schema:
+            type: string
+            enum: [inbound, outbound]
       responses:
         "200":
           description: List of calls
@@ -2044,6 +2232,7 @@ paths:
                     topic:
                       id: "8d3f2c1a-5b6e-4f70-9a81-0c2d3e4f5a6b"
                       name: "Rechnung"
+                    direction: "inbound"
                     created_at: "2026-03-19T10:30:00Z"
                 pagination:
                   page: 1
@@ -2106,6 +2295,12 @@ paths:
             type: string
             enum: ["false", "true", all]
             default: "false"
+        - name: direction
+          in: query
+          description: "Count only calls of this direction (see `direction` in the Call schema): `inbound` or `outbound`. Omit to count both."
+          schema:
+            type: string
+            enum: [inbound, outbound]
       responses:
         "200":
           description: Call statistics
@@ -2202,6 +2397,7 @@ paths:
                 topic:
                   id: "8d3f2c1a-5b6e-4f70-9a81-0c2d3e4f5a6b"
                   name: "Rechnung"
+                direction: "inbound"
                 collected_data:
                   anliegen: "Frage zu Rechnung #1234"
                   aktenzeichen: "RE-1234"
@@ -3889,6 +4085,13 @@ components:
         audio settings of an agent may be changed. Any other agent field, tools
         and the workflow are rejected with `FORBIDDEN` — the same limits as in the
         dashboard. API keys are not affected.
+
+        [Claude connection](/guides/claude): only `super_admin` and `dev_admin`. Tools can be
+        created and changed for the types `end_call`, `transfer_call`, `monitored_transfer`,
+        `extract_variable` and `decline_recording`; transfers only go to German landline and
+        mobile numbers; settings unknown to the type's schema may only be sent unchanged.
+        Tools cannot be deleted (`READ_ONLY_CLIENT`). For some organizations agents cannot be
+        changed over this connection at all (`WORKFLOW_LOCKED`).
       content:
         application/json:
           schema:
@@ -3903,6 +4106,15 @@ components:
                     - field: prompt
                       message: "client_admin may not change 'prompt'"
                   request_id: "req_abc123"
+            claudeToolType:
+              value:
+                error:
+                  code: FORBIDDEN
+                  message: "Not available for connected apps"
+                  details:
+                    - field: tool_type
+                      message: "Werkzeuge vom Typ „http_request“ richtest du im Dashboard ein. Über Claude gehen: end_call, transfer_call, monitored_transfer, extract_variable, decline_recording."
+                  request_id: "req_abc123"
             clientAdminRole:
               value:
                 error:
@@ -3914,6 +4126,132 @@ components:
                 error:
                   code: FORBIDDEN
                   message: "API key lacks required permission: agents:write"
+                  request_id: "req_abc123"
+    ForbiddenWorkflowWrite:
+      description: |
+        Insufficient permissions (`FORBIDDEN`; with a login only `super_admin` and `dev_admin`
+        may change workflows), the agent is outside the key's `allowed_agent_ids`
+        (`AGENT_NOT_ACCESSIBLE`), or the change affects protected steps (`WORKFLOW_PROTECTED`,
+        login only).
+
+        [Claude connection](/guides/claude): the whole workflow cannot be removed, neither with
+        `{"workflow": null}` nor by undoing the change that created it (`FORBIDDEN`). For some
+        organizations agents cannot be changed over this connection at all (`WORKFLOW_LOCKED`).
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          examples:
+            workflowLocked:
+              value:
+                error:
+                  code: WORKFLOW_LOCKED
+                  message: "Agents of this organization cannot be changed by connected apps"
+                  request_id: "req_abc123"
+            protectedStep:
+              value:
+                error:
+                  code: WORKFLOW_PROTECTED
+                  message: 'These steps are protected and cannot be deleted, replaced as the first step or have their protection changed here: "Identitätsprüfung"'
+                  details:
+                    - field: "steps[0].gate_requires"
+                      message: "Am Schritt „Identitätsprüfung“ ist „gate_requires“ geschützt und lässt sich hier nicht ändern."
+                      code: schritt_geschuetzt
+                      step_id: identitaetspruefung
+                  request_id: "req_abc123"
+            role:
+              value:
+                error:
+                  code: FORBIDDEN
+                  message: "Insufficient role for permission: agents:write"
+                  request_id: "req_abc123"
+            missingPermission:
+              value:
+                error:
+                  code: FORBIDDEN
+                  message: "API key lacks required permission: agents:write"
+                  request_id: "req_abc123"
+    ForbiddenAgentUpdate:
+      description: |
+        Insufficient permissions (`FORBIDDEN`), or the agent is outside the key's
+        `allowed_agent_ids` (`AGENT_NOT_ACCESSIBLE`).
+
+        client_admin (dashboard login): only name, greeting, voice, language and
+        audio settings of an agent may be changed. Any other agent field is
+        rejected with `FORBIDDEN` — the same limits as in the dashboard.
+
+        dev_admin (dashboard login): the language model is set by TalkPilot.
+        `llm_provider` and `llm_model` may only be sent unchanged, and
+        `stt_provider` may only be changed to `soniox` or `flux` (an unchanged
+        value is accepted). Otherwise `FORBIDDEN`, one `details` entry per field.
+
+        [Claude connection](/guides/claude): only `super_admin` and `dev_admin`, and only
+        `name`, `prompt`, `greeting`, `language`, `formality`, `voice_id`, `speaking_rate`
+        and `is_active`. Any other field is rejected with `FORBIDDEN`, one `details` entry per
+        field. For some organizations agents cannot be changed over this connection at all
+        (`WORKFLOW_LOCKED`).
+
+        API keys are not affected by any of these limits.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          examples:
+            clientAdminField:
+              value:
+                error:
+                  code: FORBIDDEN
+                  message: "Insufficient role for fields"
+                  details:
+                    - field: prompt
+                      message: "client_admin may not change 'prompt'"
+                  request_id: "req_abc123"
+            devAdminModel:
+              value:
+                error:
+                  code: FORBIDDEN
+                  message: "Insufficient role for fields"
+                  details:
+                    - field: llm_model
+                      message: "dev_admin may not change 'llm_model'"
+                    - field: stt_provider
+                      message: "dev_admin may not change 'stt_provider' (allowed: soniox, flux)"
+                  request_id: "req_abc123"
+            missingPermission:
+              value:
+                error:
+                  code: FORBIDDEN
+                  message: "API key lacks required permission: agents:write"
+                  request_id: "req_abc123"
+    ForbiddenAgentRead:
+      description: |
+        Insufficient permissions (`FORBIDDEN`), or the agent is outside the key's
+        `allowed_agent_ids` (`AGENT_NOT_ACCESSIBLE`).
+
+        [Claude connection](/guides/claude): only `super_admin` and `dev_admin` may read an
+        agent's configuration, tools and workflow.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          examples:
+            missingPermission:
+              value:
+                error:
+                  code: FORBIDDEN
+                  message: "API key lacks required permission: agents:read"
+                  request_id: "req_abc123"
+            claudeRole:
+              value:
+                error:
+                  code: FORBIDDEN
+                  message: "Insufficient role for permission: agents:read"
+                  request_id: "req_abc123"
+            agentNotAccessible:
+              value:
+                error:
+                  code: AGENT_NOT_ACCESSIBLE
+                  message: "API key does not have access to this agent"
                   request_id: "req_abc123"
     Forbidden:
       description: |
@@ -4027,6 +4365,11 @@ components:
                 - RATE_LIMITED
                 - INTERNAL_ERROR
                 - CLAUDE_ACCESS_DISABLED
+                - READ_ONLY_CLIENT
+                - WORKFLOW_CHANGED
+                - WORKFLOW_LOCKED
+                - WORKFLOW_PROTECTED
+                - NO_WORKFLOW_VERSION
             message:
               type: string
             details:
@@ -4038,6 +4381,15 @@ components:
                     type: string
                   message:
                     type: string
+                  code:
+                    type: string
+                    description: "Workflow only: kind of problem"
+                  step_id:
+                    type: string
+                    description: "Workflow only: affected step"
+                  tool:
+                    type: string
+                    description: "Workflow only: affected tool"
             request_id:
               type: string
 
@@ -4415,24 +4767,29 @@ components:
         completion:
           type: string
           minLength: 1
-          maxLength: 500
+          maxLength: 2000
           description: "When this state counts as done"
         step_type:
           type: string
           enum: [prompt, action]
           default: prompt
         tools:
-          type: array
+          type: [array, "null"]
           maxItems: 20
           items:
             type: string
-          description: "Tool names available in this state"
+          description: |
+            Tools the agent may use in this state. Missing or `null`: all tools of the agent.
+            A list: only these, all others are blocked. An empty list: none. `advance_workflow`
+            and `end_call` always work, and `extract_x` includes `set_x`.
         next:
-          type: array
+          type: [array, "null"]
           maxItems: 10
           items:
             $ref: "#/components/schemas/WorkflowNextEdge"
-          description: "Allowed follow-up states"
+          description: |
+            Allowed follow-up states. Missing or `null`: the next state in the list, or any other
+            state the agent picks. An empty list: the workflow ends here.
 
     WorkflowNextEdge:
       type: object
@@ -4455,6 +4812,48 @@ components:
         updated_at:
           type: string
           format: date-time
+        revision:
+          type: [string, "null"]
+          description: |
+            Fingerprint of the workflow content (16 hex characters), `null` without a workflow.
+            Send it back as `expected_revision` when saving.
+          example: "9f2c41d07ab35e68"
+
+    WorkflowWriteResponse:
+      allOf:
+        - $ref: "#/components/schemas/WorkflowResponse"
+        - type: object
+          properties:
+            hinweise:
+              type: array
+              description: |
+                Problems that did not prevent saving: they existed before this change, or a tool is
+                disabled. Empty if there are none.
+              items:
+                $ref: "#/components/schemas/WorkflowIssue"
+
+    WorkflowIssue:
+      type: object
+      required: [field, message, code, step_id]
+      properties:
+        field:
+          type: string
+          example: "steps[1].tools[0]"
+        message:
+          type: string
+          description: "German text for the user"
+          example: "Das Werkzeug „transfer_to_team“ im Schritt „Beratung“ ist am Agenten ausgeschaltet."
+        code:
+          type: string
+          enum: [nicht_erreichbar, werkzeug_unbekannt, werkzeug_ausgeschaltet, weiterleitung_verweist]
+        step_id:
+          type: string
+          description: "Affected step; for `weiterleitung_verweist` the missing one"
+          example: "beratung"
+        tool:
+          type: string
+          description: "Affected tool, if any"
+          example: "transfer_to_team"
 
     # ── Tool ──
     AgentTool:
@@ -5279,6 +5678,12 @@ components:
                   format: uuid
                 name:
                   type: [string, "null"]
+        direction:
+          type: string
+          enum: [inbound, outbound]
+          description: |
+            Direction of the call. `outbound` = belongs to an outbound campaign, including recognised
+            callbacks from a contact; `inbound` = all other calls.
         created_at:
           type: string
           format: date-time
@@ -5364,7 +5769,7 @@ components:
           type: integer
 
     CallDetail:
-      description: "Full call details including transcript and audio URL"
+      description: "Full call details including transcript and audio URL; contains all fields of Call, including `direction`"
       allOf:
         - $ref: "#/components/schemas/Call"
         - type: object

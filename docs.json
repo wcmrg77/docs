@@ -94,7 +94,10 @@
                   "api-reference/tools/create-a-tool",
                   "api-reference/tools/get-a-tool",
                   "api-reference/tools/update-a-tool",
-                  "api-reference/tools/delete-a-tool"
+                  "api-reference/tools/delete-a-tool",
+                  "api-reference/tools/list-debt-case-tools",
+                  "api-reference/tools/create-a-debt-case-tool",
+                  "api-reference/tools/update-a-debt-case-tool"
                 ]
               },
               {

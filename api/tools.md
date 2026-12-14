@@ -329,6 +329,24 @@ DELETE /v1/agents/{agentId}/tools/{toolId}
 
 **Permission:** `tools:write` | Returns `204 No Content`
 
+### Debt case tools
+
+```
+GET   /v1/agents/{agentId}/inkasso-tools
+POST  /v1/agents/{agentId}/inkasso-tools
+PATCH /v1/agents/{agentId}/inkasso-tools/{toolId}
+```
+
+Tools that are connected to the debt collection cases of the organization: `verify_value` with `settings.feld` compares one detail given by the caller with the case, `falldaten_abrufen` hands the case data to the agent once the checks have passed. The server sets up the connection, so there is no `config` to send.
+
+**Access:** user login (Bearer token) as `super_admin` or `dev_admin`; API keys receive `403 USER_LOGIN_REQUIRED`. Debt collection must be enabled for the organization, otherwise `409 INKASSO_DISABLED`.
+
+```bash
+curl -X POST -H "Authorization: Bearer $TP_TOKEN" -H "Content-Type: application/json" \
+  -d '{ "tool_type": "verify_value", "settings": { "feld": "aktenzeichen" } }' \
+  "$TP_BASE/agents/{agentId}/inkasso-tools"
+```
+
 ## Related resources
 
 - [Agents](/api/agents) — Parent resource

@@ -1099,7 +1099,9 @@ paths:
       summary: Update a tool
       description: |
         Partially update a tool. Only include changed fields. `tool_type` cannot be
-        changed — a sent value is ignored, as are unknown fields.
+        changed — a sent value is ignored, as are unknown fields. The `config` of a tool that is
+        connected to the debt collection cases is changed with
+        `PATCH /v1/agents/{agentId}/inkasso-tools/{toolId}`.
       parameters:
         - $ref: "#/components/parameters/AgentId"
         - $ref: "#/components/parameters/ToolId"
@@ -1148,6 +1150,137 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/ForbiddenClientAdmin"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /v1/agents/{agentId}/inkasso-tools:
+    get:
+      operationId: listDebtCaseTools
+      tags: [Tools]
+      summary: List debt case tools
+      description: |
+        Returns the tools of an agent that are connected to the debt collection cases of the
+        organization, with their settings: `verify_value` (compares one detail given by the caller
+        with the case) and `falldaten_abrufen` (hands the case data to the agent once the checks
+        have passed).
+
+        Requires a user login (Bearer token) as `super_admin` or `dev_admin`. An API key receives
+        `403 USER_LOGIN_REQUIRED`.
+      parameters:
+        - $ref: "#/components/parameters/AgentId"
+      responses:
+        "200":
+          description: Connected tools
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/DebtCaseTool"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/ForbiddenDebtCaseTool"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+    post:
+      operationId: createDebtCaseTool
+      tags: [Tools]
+      summary: Create a debt case tool
+      description: |
+        Adds a tool that is connected to the debt collection cases of the organization. The server
+        sets up the connection; `name` and `description` are optional and get sensible defaults.
+
+        Create the tools in this order:
+
+        1. `verify_value` with `feld: aktenzeichen`: finds the case, exactly once per agent.
+        2. `verify_value` for each detail the caller has to confirm, such as `plz` or `name`.
+        3. `falldaten_abrufen`: returns the case data once the checks in `freigabe_tools` have passed
+           in the same call. Neither the case number alone nor a name alone ever releases data.
+
+        Requires a user login (Bearer token) as `super_admin` or `dev_admin`, and debt collection must
+        be enabled for the organization (`409 INKASSO_DISABLED`). To delete such a tool, use
+        `DELETE /v1/agents/{agentId}/tools/{toolId}`.
+      parameters:
+        - $ref: "#/components/parameters/AgentId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DebtCaseToolCreate"
+            examples:
+              findCase:
+                summary: Find the case by case number
+                value: { tool_type: verify_value, settings: { feld: aktenzeichen } }
+              confirmPostcode:
+                summary: Confirm the postcode
+                value: { tool_type: verify_value, settings: { feld: plz, max_nachfragen: 1 } }
+              caseData:
+                summary: Case data after both checks
+                value: { tool_type: falldaten_abrufen, settings: { freigabe_tools: [name_abgleichen, plz_abgleichen] } }
+      responses:
+        "201":
+          description: Tool created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DebtCaseToolSaved"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/ForbiddenDebtCaseTool"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/DebtCaseToolConflict"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /v1/agents/{agentId}/inkasso-tools/{toolId}:
+    patch:
+      operationId: updateDebtCaseTool
+      tags: [Tools]
+      summary: Update a debt case tool
+      description: |
+        Changes only the fields and settings you send. The name cannot be changed because workflow
+        steps refer to it. Same access rules as creating such a tool.
+      parameters:
+        - $ref: "#/components/parameters/AgentId"
+        - $ref: "#/components/parameters/ToolId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DebtCaseToolUpdate"
+            example:
+              settings: { max_nachfragen: 1 }
+      responses:
+        "200":
+          description: Updated tool
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DebtCaseToolSaved"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/ForbiddenDebtCaseTool"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/DebtCaseToolConflict"
         "429":
           $ref: "#/components/responses/RateLimited"
 
@@ -4127,6 +4260,33 @@ components:
                   code: FORBIDDEN
                   message: "API key lacks required permission: agents:write"
                   request_id: "req_abc123"
+    ForbiddenDebtCaseTool:
+      description: |
+        `USER_LOGIN_REQUIRED` (called with an API key), `FORBIDDEN` (only `super_admin` and
+        `dev_admin`), or the agents of the organization cannot be changed over the
+        [Claude connection](/guides/claude) (`WORKFLOW_LOCKED`).
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            error:
+              code: USER_LOGIN_REQUIRED
+              message: "These tools are only available with a user login (Bearer token), not with an API key"
+              request_id: "req_abc123"
+    DebtCaseToolConflict:
+      description: |
+        `INKASSO_DISABLED` (debt collection is not enabled for the organization) or `CONFLICT`
+        (the agent already has a tool with this name).
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            error:
+              code: INKASSO_DISABLED
+              message: "Debt collection cases are not enabled for this organization"
+              request_id: "req_abc123"
     ForbiddenWorkflowWrite:
       description: |
         Insufficient permissions (`FORBIDDEN`; with a login only `super_admin` and `dev_admin`
@@ -4361,6 +4521,7 @@ components:
                 - AGENT_HAS_NUMBER
                 - POOL_EMPTY
                 - NOT_POOL_NUMBER
+                - INKASSO_DISABLED
                 - USER_LOGIN_REQUIRED
                 - RATE_LIMITED
                 - INTERNAL_ERROR
@@ -4996,6 +5157,148 @@ components:
         - `resolve_contact` — Establish how to reach the caller before booking (phone mode)
         - `list_available_slots` — Offer free appointment slots from the connected calendar
         - `book_appointment` — Book the chosen slot (same config as `list_available_slots`)
+
+    DebtCaseCheckSettings:
+      type: object
+      description: Settings of a `verify_value` tool that is connected to the debt collection cases.
+      properties:
+        art:
+          type: string
+          enum: [nummer, datum, name, adresse]
+          readOnly: true
+          description: "Kind of detail, derived from `feld`. Ignored when sent."
+        feld:
+          type: string
+          enum: [aktenzeichen, plz, rechnungsnummer, geburtsdatum, vertragsdatum, name, firma, strasse_hausnummer]
+          description: "Detail that is compared with the case. Required when creating."
+        aufgabe:
+          type: string
+          enum: [fall_finden, bestaetigen]
+          description: >
+            `fall_finden` finds the case (only with `feld: aktenzeichen`, once per agent), `bestaetigen`
+            confirms a detail of the case found. Default: the first case number finds the case,
+            everything else confirms.
+        vorlesen:
+          type: boolean
+          description: "Numbers and dates: read back before rejecting. Default `true`."
+        buchstabieren:
+          type: boolean
+          description: "Names and streets: ask the caller to spell in case of doubt. Default `true`."
+        name_umfang:
+          type: string
+          enum: [nachname, vor_und_nachname]
+          description: "Only for `feld: name`. Default `vor_und_nachname`."
+        max_nachfragen:
+          type: integer
+          minimum: 0
+          maximum: 3
+          description: "How often to ask again when nothing was understood. Default `2`."
+
+    DebtCaseDataSettings:
+      type: object
+      description: Settings of a `falldaten_abrufen` tool.
+      properties:
+        freigabe_tools:
+          type: array
+          minItems: 1
+          items:
+            type: string
+          description: >
+            IDs or names of the checks that must have passed in the same call; at least one that is not
+            a name. Responses contain IDs. Default when creating: all checks that confirm a detail.
+        freigabe_modus:
+          type: string
+          enum: [alle, eine]
+          description: "`alle` (default): all checks must pass. `eine`: one of them is enough, but never a name alone."
+        felder:
+          type: array
+          minItems: 1
+          items:
+            type: string
+            enum: [aktenzeichen, glaeubiger, worum_es_geht, rechnungen, offener_betrag, faellig_seit, forderungsaufstellung, status, ratenzahlung, zahlung, risikostufe, notizen, letzte_gespraeche]
+          description: "What the agent learns after the release. Default: everything except `risikostufe` and `notizen`."
+
+    DebtCaseTool:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        tool_type:
+          type: string
+          enum: [verify_value, falldaten_abrufen]
+        description:
+          type: string
+        is_enabled:
+          type: boolean
+        settings:
+          anyOf:
+            - $ref: "#/components/schemas/DebtCaseCheckSettings"
+            - $ref: "#/components/schemas/DebtCaseDataSettings"
+
+    DebtCaseToolSaved:
+      allOf:
+        - $ref: "#/components/schemas/DebtCaseTool"
+        - type: object
+          properties:
+            hinweise:
+              type: array
+              description: "Saved, but worth knowing, e.g. that no case data is released any more."
+              items:
+                type: object
+                properties:
+                  code:
+                    type: string
+                    enum: [gibt_nichts_frei, zaehlt_nicht, ausgeschaltet, feld_geaendert, nur_nachname]
+                  message:
+                    type: string
+
+    DebtCaseToolCreate:
+      type: object
+      required: [tool_type]
+      additionalProperties: false
+      properties:
+        tool_type:
+          type: string
+          enum: [verify_value, falldaten_abrufen]
+        name:
+          type: string
+          pattern: "^[A-Za-z0-9_-]{1,64}$"
+          description: "Default: after the detail, e.g. `plz_abgleichen`, or `falldaten_abrufen`."
+        description:
+          type: string
+          minLength: 1
+          maxLength: 2000
+          description: "Tells the model when to use the tool. The default also covers callers who ask on behalf of someone else."
+        is_enabled:
+          type: boolean
+          default: true
+        settings:
+          anyOf:
+            - $ref: "#/components/schemas/DebtCaseCheckSettings"
+            - $ref: "#/components/schemas/DebtCaseDataSettings"
+
+    DebtCaseToolUpdate:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        tool_type:
+          type: string
+          enum: [verify_value, falldaten_abrufen]
+          description: "Optional safeguard: the update is rejected if the tool has another type."
+        description:
+          type: string
+          minLength: 1
+          maxLength: 2000
+        is_enabled:
+          type: boolean
+        settings:
+          anyOf:
+            - $ref: "#/components/schemas/DebtCaseCheckSettings"
+            - $ref: "#/components/schemas/DebtCaseDataSettings"
 
     # ── Employee ──
     Employee:

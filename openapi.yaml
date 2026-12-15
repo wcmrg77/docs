@@ -96,6 +96,10 @@ tags:
     description: Topic list and contact tag list of an organization (user login only, not with API keys)
   - name: Conversations
     description: Read written conversations (WhatsApp, email, web chat, SMS, Telegram, Instagram) — user login only
+  - name: Calendar
+    description: Read the organization's calendar (employee entries and expanded series) — user login only
+  - name: Analysis
+    description: Read the chapters of the call analysis (Auswertung) — user login only
   - name: API Keys
     description: Manage API keys (Dashboard JWT auth only; dev_admin)
 
@@ -3282,7 +3286,7 @@ paths:
         read it per document.
 
         **Access:** like the Dashboard page Unternehmenswissen. Dashboard login: `super_admin`,
-        `dev_admin`, `client_admin` (others `403`). API key: `kb:read`. The organization
+        `dev_admin`, `client_admin`; reading also `client_employee` (others `403`). API key: `kb:read`. The organization
         must be one the caller has access to, otherwise `404`.
       parameters:
         - $ref: "#/components/parameters/OrgId"
@@ -3842,6 +3846,204 @@ paths:
                   limit: 100
                   total: 2
                   has_more: false
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/UserLoginRequired"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /v1/organization/{orgId}/calendar:
+    get:
+      operationId: listCalendarEvents
+      tags: [Calendar]
+      summary: List calendar events
+      description: |
+        Lists the organization's calendar entries for a range of days, as on the Dashboard page
+        Kalender: entries synced from employee calendar feeds, entries created in the Dashboard,
+        and recurring series — series are expanded into one entry per occurrence
+        (`source: series`, `id` = `rec-{series_id}-{date}`). Times are computed in the
+        `Europe/Berlin` time zone. Feed addresses and other calendar connection details are not
+        included.
+
+        **Range:** `from` and `to` are days (`YYYY-MM-DD`, both inclusive), at most 31 days
+        (`400 RANGE_TOO_LARGE`). Without both, the next 7 days starting today (Europe/Berlin);
+        with only one of them, 7 days from `from` or up to `to`.
+
+        **Only with a user login** (Dashboard session or the Claude connection, Supabase JWT).
+        API keys receive `403 USER_LOGIN_REQUIRED`. The data is read with the user's own
+        rights — the same visibility as in the Dashboard. An organization outside the caller's
+        access returns `404`.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - name: from
+          in: query
+          description: First day (`YYYY-MM-DD`, inclusive). Default today (Europe/Berlin)
+          schema:
+            type: string
+            format: date
+        - name: to
+          in: query
+          description: Last day (`YYYY-MM-DD`, inclusive). At most 31 days including `from`
+          schema:
+            type: string
+            format: date
+        - name: employee_id
+          in: query
+          description: Only entries of this employee
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Calendar entries, sorted by day (all-day first), start time and id
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  from:
+                    type: string
+                    format: date
+                  to:
+                    type: string
+                    format: date
+                  employee_id:
+                    type: [string, "null"]
+                    format: uuid
+                  timezone:
+                    type: string
+                    example: Europe/Berlin
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/CalendarEvent"
+              example:
+                from: "2026-12-16"
+                to: "2026-12-22"
+                employee_id: null
+                timezone: "Europe/Berlin"
+                data:
+                  - id: "3f2b1c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d"
+                    employee:
+                      id: "8a7b6c5d-4e3f-4a2b-9c1d-0e9f8a7b6c5d"
+                      name: "Anna Schmidt"
+                    title: "Urlaub"
+                    status: "urlaub"
+                    date: "2026-12-16"
+                    is_all_day: true
+                    start_time: "2026-12-16T00:00:00Z"
+                    end_time: "2026-12-16T00:00:00Z"
+                    source: "calendar_feed"
+                    series_id: null
+                    business_closed: false
+                  - id: "rec-5d4c3b2a-1f0e-4d9c-8b7a-6f5e4d3c2b1a-2026-12-22"
+                    employee:
+                      id: "1c2d3e4f-5a6b-4c7d-8e9f-0a1b2c3d4e5f"
+                      name: "Ben Wagner"
+                    title: "Notdienst"
+                    status: "notdienst"
+                    date: "2026-12-22"
+                    is_all_day: false
+                    start_time: "2026-12-22T17:00:00.000Z"
+                    end_time: "2026-12-22T21:00:00.000Z"
+                    source: "series"
+                    series_id: "5d4c3b2a-1f0e-4d9c-8b7a-6f5e4d3c2b1a"
+                    business_closed: false
+        "400":
+          $ref: "#/components/responses/RangeValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/UserLoginRequired"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /v1/organization/{orgId}/analysis:
+    get:
+      operationId: getAnalysis
+      tags: [Analysis]
+      summary: Get analysis chapters
+      description: |
+        Returns the chapters of the organization's call analysis (Dashboard page Auswertung,
+        tab Analyse) for a range of days: one result per chapter and day (`run_date`) with its
+        text blocks (`content`) and figures (`metrics`), plus the organization's own chapters
+        (`topics`, name and order only). Newest day first.
+
+        **Range:** `from` and `to` are days (`YYYY-MM-DD`, both inclusive), at most 31 days
+        (`400 RANGE_TOO_LARGE`). Without both, the last 7 days up to today (Europe/Berlin);
+        with only one of them, 7 days from `from` or up to `to`.
+
+        **Only with a user login** (Supabase JWT); API keys receive `403 USER_LOGIN_REQUIRED`.
+        The data is read with the user's own rights: customer roles see exactly the chapters
+        released to them on the page Auswertung — nothing, if the analysis is not released for
+        their role. An organization outside the caller's access returns `404`.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - name: from
+          in: query
+          description: First day (`YYYY-MM-DD`, inclusive). Default 6 days before today (Europe/Berlin)
+          schema:
+            type: string
+            format: date
+        - name: to
+          in: query
+          description: Last day (`YYYY-MM-DD`, inclusive). Default today. At most 31 days including `from`
+          schema:
+            type: string
+            format: date
+      responses:
+        "200":
+          description: Analysis chapters
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  from:
+                    type: string
+                    format: date
+                  to:
+                    type: string
+                    format: date
+                  topics:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/AnalysisTopic"
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/AnalysisResult"
+              example:
+                from: "2026-12-09"
+                to: "2026-12-15"
+                topics:
+                  - id: "4e5f6a7b-8c9d-4e0f-a1b2-c3d4e5f6a7b8"
+                    label: "Ratenzahlung"
+                    sort_order: 1
+                data:
+                  - id: "7b8c9d0e-1f2a-4b3c-8d4e-5f6a7b8c9d0e"
+                    run_date: "2026-12-15"
+                    topic_source: "custom"
+                    topic_key: null
+                    topic_identity: "custom:4e5f6a7b-8c9d-4e0f-a1b2-c3d4e5f6a7b8"
+                    topic_label: "Ratenzahlung"
+                    custom_topic_id: "4e5f6a7b-8c9d-4e0f-a1b2-c3d4e5f6a7b8"
+                    content:
+                      summary: "12 Anrufer wollten in Raten zahlen."
+                    metrics:
+                      calls: 12
+                    generated_at: "2026-12-16T03:30:00Z"
+        "400":
+          $ref: "#/components/responses/RangeValidationError"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
@@ -4484,6 +4686,22 @@ components:
               code: NOT_FOUND
               message: "Agent not found"
               request_id: "req_abc123"
+    RangeValidationError:
+      description: |
+        Invalid query parameter (`VALIDATION_ERROR`, e.g. not a `YYYY-MM-DD` day or `to` before
+        `from`), or the range is longer than 31 days (`RANGE_TOO_LARGE`)
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            error:
+              code: RANGE_TOO_LARGE
+              message: "The range must not exceed 31 days"
+              details:
+                - field: "to"
+                  message: "At most 31 days (from and to inclusive), got 32"
+              request_id: "req_abc123"
     ValidationError:
       description: Invalid request
       content:
@@ -4531,6 +4749,7 @@ components:
                 - WORKFLOW_LOCKED
                 - WORKFLOW_PROTECTED
                 - NO_WORKFLOW_VERSION
+                - RANGE_TOO_LARGE
             message:
               type: string
             details:
@@ -6321,6 +6540,94 @@ components:
       enum: [open, pending, snoozed, escalated_to_human, resolved]
       description: "`pending` = waiting for the customer, `escalated_to_human` = handed over to an employee"
 
+    CalendarEvent:
+      type: object
+      properties:
+        id:
+          type: string
+          description: Entry id; for series occurrences `rec-{series_id}-{date}`
+        employee:
+          type: object
+          properties:
+            id:
+              type: string
+              format: uuid
+            name:
+              type: [string, "null"]
+        title:
+          type: string
+        status:
+          type: string
+          description: |
+            Status as in the Dashboard: `anwesend`, `notdienst`, `urlaub`, `krank`,
+            `weiterbildung`, `im_termin`, `ausser_haus`, `sonstig`
+        date:
+          type: string
+          format: date
+        is_all_day:
+          type: boolean
+        start_time:
+          type: [string, "null"]
+          format: date-time
+          description: All-day entries carry `{date}T00:00:00Z`
+        end_time:
+          type: [string, "null"]
+          format: date-time
+        source:
+          type: string
+          enum: [calendar_feed, manual, series]
+        series_id:
+          type: [string, "null"]
+          format: uuid
+          description: Set for occurrences of a recurring series
+        business_closed:
+          type: boolean
+          description: |
+            `true` = "Betrieb geschlossen" — no agent of the organization transfers calls during this entry
+    AnalysisTopic:
+      type: object
+      description: One of the organization's own analysis chapters (name and order only)
+      properties:
+        id:
+          type: string
+          format: uuid
+        label:
+          type: [string, "null"]
+        sort_order:
+          type: [integer, "null"]
+    AnalysisResult:
+      type: object
+      description: One analysis chapter for one day
+      properties:
+        id:
+          type: string
+          format: uuid
+        run_date:
+          type: string
+          format: date
+        topic_source:
+          type: [string, "null"]
+        topic_key:
+          type: [string, "null"]
+        topic_identity:
+          type: [string, "null"]
+        topic_label:
+          type: [string, "null"]
+        custom_topic_id:
+          type: [string, "null"]
+          format: uuid
+          description: Set for the organization's own chapters (see `topics`)
+        content:
+          description: Text blocks of the chapter, as shown on the page Auswertung
+        metrics:
+          type: object
+          additionalProperties: true
+          description: |
+            Figures of the chapter as shown on the page (`kennzahlen`, `identification_rate`,
+            `identified`, `conversations`, `calls`, `ratenzahlung`; only the ones present)
+        generated_at:
+          type: [string, "null"]
+          format: date-time
     Conversation:
       type: object
       properties:

@@ -32,12 +32,13 @@ Every error response follows this structure:
 | Status | Code | Description |
 |--------|------|-------------|
 | `400` | `VALIDATION_ERROR` | Request body failed validation, or is not valid JSON |
+| `400` | `RANGE_TOO_LARGE` | The requested range of days is longer than allowed (calendar and analysis: 31 days) |
 | `401` | `UNAUTHORIZED` | Missing, invalid, inactive, or expired API key |
 | `403` | `FORBIDDEN` | API key lacks required permission |
 | `403` | `AGENT_NOT_ACCESSIBLE` | Agent is outside the key's `allowed_agent_ids` |
 | `403` | `READ_ONLY_CLIENT` | A connected app ([Claude](/guides/claude)) tried an operation it may not perform |
 | `403` | `CLAUDE_ACCESS_DISABLED` | The [Claude connection](/guides/claude) is disabled for all of the user's organizations |
-| `403` | `USER_LOGIN_REQUIRED` | The endpoint (conversations) is only available with a user login, not with an API key |
+| `403` | `USER_LOGIN_REQUIRED` | The endpoint (conversations, calendar, analysis) is only available with a user login, not with an API key |
 | `403` | `WORKFLOW_PROTECTED` | The change affects protected steps of a [workflow](/api/workflow) (login only) |
 | `403` | `WORKFLOW_LOCKED` | Agents of this organization cannot be changed by a connected app ([Claude](/guides/claude)) |
 | `404` | `NOT_FOUND` | Resource does not exist or is not accessible |

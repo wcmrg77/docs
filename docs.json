@@ -191,6 +191,18 @@
                 ]
               },
               {
+                "group": "Calendar",
+                "pages": [
+                  "api-reference/calendar/list-calendar-events"
+                ]
+              },
+              {
+                "group": "Analysis",
+                "pages": [
+                  "api-reference/analysis/get-analysis-chapters"
+                ]
+              },
+              {
                 "group": "API Keys",
                 "pages": [
                   "api-reference/api-keys/list-api-keys",

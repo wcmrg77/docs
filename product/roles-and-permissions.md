@@ -11,6 +11,8 @@ TalkPilot uses a 4-tier role system to control access to features and data.
 
 Can create agents and manage phone numbers. Can only see agents they created. Full configuration access on their agents.
 
+Invites users into the organizations they are a member of — customer roles, Dev-Employees and other Dev-Admins (Super-Admins can invite Dev-Admins into any organization; Client-Admins cannot). In the invitation email the Dev-Admin role reads "Administrator", like the Client-Admin role.
+
 ### Dev-Employee
 
 Read-only counterpart to Dev-Admin: sees everything a Dev-Admin sees in their assigned organizations (full agent details incl. prompt/LLM/tools/knowledge base, phone numbers page, organizations page, performance control) but has **zero write rights anywhere**. Enforced on all three layers: UI (hidden/disabled controls), Edge API (not in `JWT_WRITE_ROLES` → 403 on all writes), and RLS (`is_read_only_role()` guard on all member-reachable write policies). Assigned manually via SQL or via the invite dialog (option visible to Dev-Admins only). Must never be org owner (`user_organizations.is_owner = false`) and must have `profiles.admin = false`.

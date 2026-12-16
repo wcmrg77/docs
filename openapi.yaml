@@ -219,10 +219,12 @@ paths:
         `400 VALIDATION_ERROR`. An `organization_id` you are not a member of
         returns `404 NOT_FOUND`.
 
-        **dev_admin:** the language model is set by TalkPilot. A `dev_admin` may
-        omit `llm_provider`/`llm_model` or send exactly `azure`/`gpt-4.1`, and
-        may set `stt_provider` only to `soniox` or `flux` (or omit it). Anything
-        else is rejected with `403 FORBIDDEN`, one `details` entry per field.
+        **dev_admin:** a `dev_admin` may omit `llm_provider`/`llm_model` (the agent
+        starts with `azure`/`gpt-4.1`) or send one of the pairs `azure`/`gpt-4.1`,
+        `azure`/`gpt-6.1-terra`, `inworld`/`inworld/models/mimo-v2.6-flash` (a missing
+        `llm_provider` counts as `azure`), and may set `stt_provider` only to `soniox`,
+        `flux` or `deepgram` (or omit it). Anything else is rejected with
+        `403 FORBIDDEN`, one `details` entry per field.
       requestBody:
         required: true
         content:
@@ -249,8 +251,8 @@ paths:
           description: |
             Called with an API key, or the dashboard role is not `super_admin`/`dev_admin`.
 
-            dev_admin: `llm_provider`/`llm_model` other than `azure`/`gpt-4.1`, or a
-            `stt_provider` other than `soniox`/`flux`.
+            dev_admin: `llm_provider`/`llm_model` that are not one of the three allowed pairs,
+            or a `stt_provider` other than `soniox`/`flux`/`deepgram`.
 
             [Claude connection](/guides/claude): only `organization_id`, `name`, `prompt`,
             `greeting`, `language`, `formality`, `voice_id`, `speaking_rate` and `is_active`
@@ -278,7 +280,7 @@ paths:
                       message: "Insufficient role for fields"
                       details:
                         - field: llm_model
-                          message: "dev_admin may not change 'llm_model'"
+                          message: "dev_admin may not change 'llm_model' (allowed models: azure:gpt-4.1, azure:gpt-6.1-terra, inworld:inworld/models/mimo-v2.6-flash)"
                       request_id: "req_abc123"
                 apiKey:
                   value:
@@ -4542,10 +4544,11 @@ components:
         audio settings of an agent may be changed. Any other agent field is
         rejected with `FORBIDDEN` — the same limits as in the dashboard.
 
-        dev_admin (dashboard login): the language model is set by TalkPilot.
-        `llm_provider` and `llm_model` may only be sent unchanged, and
-        `stt_provider` may only be changed to `soniox` or `flux` (an unchanged
-        value is accepted). Otherwise `FORBIDDEN`, one `details` entry per field.
+        dev_admin (dashboard login): `llm_provider` and `llm_model` may only be sent
+        unchanged or so that the pair afterwards is `azure`/`gpt-4.1`,
+        `azure`/`gpt-6.1-terra` or `inworld`/`inworld/models/mimo-v2.6-flash`, and
+        `stt_provider` may only be changed to `soniox`, `flux` or `deepgram` (an
+        unchanged value is accepted). Otherwise `FORBIDDEN`, one `details` entry per field.
 
         [Claude connection](/guides/claude): only `super_admin` and `dev_admin`, and only
         `name`, `prompt`, `greeting`, `language`, `formality`, `voice_id`, `speaking_rate`
@@ -4575,9 +4578,9 @@ components:
                   message: "Insufficient role for fields"
                   details:
                     - field: llm_model
-                      message: "dev_admin may not change 'llm_model'"
+                      message: "dev_admin may not change 'llm_model' (allowed models: azure:gpt-4.1, azure:gpt-6.1-terra, inworld:inworld/models/mimo-v2.6-flash)"
                     - field: stt_provider
-                      message: "dev_admin may not change 'stt_provider' (allowed: soniox, flux)"
+                      message: "dev_admin may not change 'stt_provider' (allowed: soniox, flux, deepgram)"
                   request_id: "req_abc123"
             missingPermission:
               value:

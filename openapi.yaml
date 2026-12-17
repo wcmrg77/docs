@@ -5391,8 +5391,8 @@ components:
           description: "Kind of detail, derived from `feld`. Ignored when sent."
         feld:
           type: string
-          enum: [aktenzeichen, plz, rechnungsnummer, geburtsdatum, vertragsdatum, name, firma, strasse_hausnummer]
-          description: "Detail that is compared with the case. Required when creating."
+          enum: [aktenzeichen, plz, rechnungsnummer, geburtsdatum, vertragsdatum, name, firma, strasse_hausnummer, anschrift]
+          description: "Detail that is compared with the case. Required when creating. `anschrift` checks street, house number and postcode together and is assembled from several answers of the caller (only `aufgabe: bestaetigen`). It needs the tool's conversation guidance, which this API cannot set: a request that creates a tool with `anschrift` is rejected, create it in the dashboard."
         aufgabe:
           type: string
           enum: [fall_finden, bestaetigen]

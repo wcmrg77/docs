@@ -5167,7 +5167,7 @@ components:
         description:
           type: string
           minLength: 1
-          maxLength: 20000
+          maxLength: 25000
           description: "The instructions for this state"
         completion:
           type: string

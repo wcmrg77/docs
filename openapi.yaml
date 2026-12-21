@@ -305,6 +305,8 @@ paths:
                   code: NOT_FOUND
                   message: "Organization not found"
                   request_id: "req_abc123"
+        "422":
+          $ref: "#/components/responses/VoiceNotFound"
         "429":
           $ref: "#/components/responses/RateLimited"
 
@@ -419,6 +421,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/ForbiddenAgentUpdate"
+        "422":
+          $ref: "#/components/responses/VoiceNotFound"
         "429":
           $ref: "#/components/responses/RateLimited"
 
@@ -4705,6 +4709,23 @@ components:
                 - field: "to"
                   message: "At most 31 days (from and to inclusive), got 32"
               request_id: "req_abc123"
+    VoiceNotFound:
+      description: |
+        `VOICE_NOT_FOUND`: the provider (`tts_provider` `cartesia` or `elevenlabs`) has no voice with this
+        `voice_id`. Nothing was saved. Checked with a short speech sample whenever `voice_id` or
+        `tts_provider` is new or changed; if the provider cannot be reached, the change is saved unchecked.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            error:
+              code: VOICE_NOT_FOUND
+              message: "Voice not found"
+              details:
+                - field: "voice_id"
+                  message: "ElevenLabs has no voice with this ID"
+              request_id: "req_abc123"
     ValidationError:
       description: Invalid request
       content:
@@ -4753,6 +4774,7 @@ components:
                 - WORKFLOW_PROTECTED
                 - NO_WORKFLOW_VERSION
                 - RANGE_TOO_LARGE
+                - VOICE_NOT_FOUND
             message:
               type: string
             details:

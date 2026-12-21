@@ -22,7 +22,7 @@ The TTS provider converts the agent's text responses into spoken audio.
 
 Each provider offers a set of predefined voices. Select from the dropdown in the agent detail page.
 
-**Custom voice:** If you have a custom voice model (e.g., a cloned voice on ElevenLabs), enter the voice UUID in the custom voice ID field.
+**Custom voice:** If you have a custom voice model (e.g., a cloned voice on ElevenLabs), choose the provider (Cartesia or ElevenLabs) and enter the voice ID in the custom voice ID field. Listen to it first: the voice can only be applied once it has spoken a short sample. Available to TalkPilot and dev admins.
 
 ### Speaking rate
 

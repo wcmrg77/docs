@@ -165,6 +165,8 @@ Partial update — only include fields you want to change. Omitted fields remain
 
 **Unknown fields are rejected.** Sending any field that is not in the data model above (or a read-only one) returns `400 VALIDATION_ERROR` with one `details` entry per field — this endpoint is strict, unlike the other `PATCH` endpoints, which ignore unknown fields.
 
+**Voices are checked before saving.** When `voice_id` or `tts_provider` changes and the provider is `cartesia` or `elevenlabs`, the API lets the voice speak a short sample. If the provider has no voice with this ID, the request fails with `422 VOICE_NOT_FOUND` and nothing is saved. If the provider cannot be reached, the change is saved unchecked.
+
 **Not part of this endpoint:** `workflow`. Multi-state agents keep their conversation flow
 in a separate, validated resource — see [Workflow](/api/workflow). Sending `workflow` here
 returns `400 VALIDATION_ERROR`.

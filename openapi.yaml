@@ -259,6 +259,8 @@ paths:
             may be sent; any other field is rejected with one `details` entry. For some
             organizations agents cannot be changed over this connection at all
             (`WORKFLOW_LOCKED`).
+
+            A blocked account signed in with a user login gets `FORBIDDEN` on every endpoint.
           content:
             application/json:
               schema:
@@ -546,6 +548,8 @@ paths:
 
             [Claude connection](/guides/claude): for some organizations agents cannot be
             changed over this connection at all (`WORKFLOW_LOCKED`).
+
+            A blocked account signed in with a user login gets `FORBIDDEN` on every endpoint.
           content:
             application/json:
               schema:
@@ -616,6 +620,8 @@ paths:
         "403":
           description: |
             Called with an API key, or the dashboard role is not `super_admin`/`dev_admin`.
+
+            A blocked account signed in with a user login gets `FORBIDDEN` on every endpoint.
           content:
             application/json:
               schema:
@@ -1908,6 +1914,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ForwardingSlot"
+        "400":
+          $ref: "#/components/responses/ValidationError"
         "404":
           $ref: "#/components/responses/NotFound"
         "401":
@@ -2927,6 +2935,8 @@ paths:
           description: |
             `USER_LOGIN_REQUIRED` (called with an API key), `FORBIDDEN` (your role may not edit topics and tags)
             or `CLAUDE_ACCESS_DISABLED`
+
+            A blocked account signed in with a user login gets `FORBIDDEN` on every endpoint.
           content:
             application/json:
               schema:
@@ -2997,6 +3007,8 @@ paths:
           description: |
             `USER_LOGIN_REQUIRED` (called with an API key), `FORBIDDEN` (your role may not edit topics and tags)
             or `CLAUDE_ACCESS_DISABLED`
+
+            A blocked account signed in with a user login gets `FORBIDDEN` on every endpoint.
           content:
             application/json:
               schema:
@@ -3078,6 +3090,8 @@ paths:
           description: |
             `USER_LOGIN_REQUIRED` (called with an API key), `FORBIDDEN` (your role may not edit topics and tags)
             or `CLAUDE_ACCESS_DISABLED`
+
+            A blocked account signed in with a user login gets `FORBIDDEN` on every endpoint.
           content:
             application/json:
               schema:
@@ -3125,6 +3139,8 @@ paths:
           description: |
             `USER_LOGIN_REQUIRED` (called with an API key), `FORBIDDEN` (your role may not edit topics and tags)
             or `CLAUDE_ACCESS_DISABLED`
+
+            A blocked account signed in with a user login gets `FORBIDDEN` on every endpoint.
           content:
             application/json:
               schema:
@@ -3193,6 +3209,8 @@ paths:
           description: |
             `USER_LOGIN_REQUIRED` (called with an API key), `FORBIDDEN` (your role may not edit topics and tags)
             or `CLAUDE_ACCESS_DISABLED`
+
+            A blocked account signed in with a user login gets `FORBIDDEN` on every endpoint.
           content:
             application/json:
               schema:
@@ -3264,6 +3282,8 @@ paths:
           description: |
             `USER_LOGIN_REQUIRED` (called with an API key), `FORBIDDEN` (your role may not edit topics and tags)
             or `CLAUDE_ACCESS_DISABLED`
+
+            A blocked account signed in with a user login gets `FORBIDDEN` on every endpoint.
           content:
             application/json:
               schema:
@@ -4433,6 +4453,8 @@ components:
         mobile numbers; settings unknown to the type's schema may only be sent unchanged.
         Tools cannot be deleted (`READ_ONLY_CLIENT`). For some organizations agents cannot be
         changed over this connection at all (`WORKFLOW_LOCKED`).
+
+        A blocked account signed in with a user login gets `FORBIDDEN` on every endpoint.
       content:
         application/json:
           schema:
@@ -4473,6 +4495,8 @@ components:
         `USER_LOGIN_REQUIRED` (called with an API key), `FORBIDDEN` (only `super_admin` and
         `dev_admin`), or the agents of the organization cannot be changed over the
         [Claude connection](/guides/claude) (`WORKFLOW_LOCKED`).
+
+        A blocked account signed in with a user login gets `FORBIDDEN` on every endpoint.
       content:
         application/json:
           schema:
@@ -4505,6 +4529,8 @@ components:
         [Claude connection](/guides/claude): the whole workflow cannot be removed, neither with
         `{"workflow": null}` nor by undoing the change that created it (`FORBIDDEN`). For some
         organizations agents cannot be changed over this connection at all (`WORKFLOW_LOCKED`).
+
+        A blocked account signed in with a user login gets `FORBIDDEN` on every endpoint.
       content:
         application/json:
           schema:
@@ -4561,6 +4587,8 @@ components:
         (`WORKFLOW_LOCKED`).
 
         API keys are not affected by any of these limits.
+
+        A blocked account signed in with a user login gets `FORBIDDEN` on every endpoint.
       content:
         application/json:
           schema:
@@ -4599,6 +4627,8 @@ components:
 
         [Claude connection](/guides/claude): only `super_admin` and `dev_admin` may read an
         agent's configuration, tools and workflow.
+
+        A blocked account signed in with a user login gets `FORBIDDEN` on every endpoint.
       content:
         application/json:
           schema:
@@ -4626,6 +4656,8 @@ components:
       description: |
         Insufficient permissions (`FORBIDDEN`), or the agent is outside the key's
         `allowed_agent_ids` (`AGENT_NOT_ACCESSIBLE`)
+
+        A blocked account signed in with a user login gets `FORBIDDEN` on every endpoint.
       content:
         application/json:
           schema:
@@ -4648,6 +4680,8 @@ components:
         Only available with a user login (Dashboard session or the Claude connection),
         not with an API key (`USER_LOGIN_REQUIRED`); or the Claude connection is turned off
         for the caller's organizations (`CLAUDE_ACCESS_DISABLED`)
+
+        A blocked account signed in with a user login gets `FORBIDDEN` on every endpoint.
       content:
         application/json:
           schema:
@@ -4727,7 +4761,9 @@ components:
                   message: "ElevenLabs has no voice with this ID"
               request_id: "req_abc123"
     ValidationError:
-      description: Invalid request
+      description: |
+        Invalid request (`VALIDATION_ERROR`), e.g. a missing field, a value outside the allowed
+        range or a field of the wrong type. `details[].field` names the field.
       content:
         application/json:
           schema:
@@ -5325,6 +5361,11 @@ components:
           $ref: "#/components/schemas/ToolType"
         config:
           type: object
+          description: |
+            Tool-specific configuration (depends on `tool_type`). Addresses the voice agent calls
+            during the conversation must be public `https` addresses; placeholders are allowed in path
+            and query, not in the host name: `url` (`http_request`), every `*_url` field
+            (`identify_caller`) and `source.url` (`verify_value`).
         is_enabled:
           type: boolean
           default: true
@@ -5355,6 +5396,11 @@ components:
           maxLength: 2000
         config:
           type: object
+          description: |
+            Tool-specific configuration (depends on `tool_type`). Addresses the voice agent calls
+            during the conversation must be public `https` addresses; placeholders are allowed in path
+            and query, not in the host name: `url` (`http_request`), every `*_url` field
+            (`identify_caller`) and `source.url` (`verify_value`).
         is_enabled:
           type: boolean
         priority:

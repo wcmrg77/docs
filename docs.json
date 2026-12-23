@@ -215,7 +215,7 @@
           },
           {
             "group": "Guides",
-            "pages": ["guides/claude", "guides/pagination", "guides/error-handling", "guides/rate-limiting", "guides/webhooks"]
+            "pages": ["guides/email-postfach", "guides/claude", "guides/pagination", "guides/error-handling", "guides/rate-limiting", "guides/webhooks"]
           },
           {
             "group": "Code Examples",

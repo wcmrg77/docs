@@ -321,13 +321,15 @@ PATCH /v1/agents/{agentId}/tools/{toolId}
 
 Updatable: `name`, `display_name`, `description`, `config`, `is_enabled`, `priority`, `employee_id`. `tool_type` cannot be changed (a sent value is ignored); other unknown fields are ignored as well.
 
+Returns `409 IDENTIFY_CALLER_SETUP` if the tool belongs to "Identify caller" (`This tool belongs to "Identify caller". Change it in the dashboard.`).
+
 ### Delete tool
 
 ```
 DELETE /v1/agents/{agentId}/tools/{toolId}
 ```
 
-**Permission:** `tools:write` | Returns `204 No Content`
+**Permission:** `tools:write` | Returns `204 No Content` (or `409 IDENTIFY_CALLER_SETUP` if the tool belongs to "Identify caller")
 
 ### Debt case tools
 
@@ -339,7 +341,7 @@ PATCH /v1/agents/{agentId}/inkasso-tools/{toolId}
 
 Tools that are connected to the debt collection cases of the organization: `verify_value` with `settings.feld` compares one detail given by the caller with the case, `falldaten_abrufen` hands the case data to the agent once the checks have passed. The server sets up the connection, so there is no `config` to send.
 
-**Access:** user login (Bearer token) as `super_admin` or `dev_admin`; API keys receive `403 USER_LOGIN_REQUIRED`. Debt collection must be enabled for the organization, otherwise `409 INKASSO_DISABLED`.
+**Access:** user login (Bearer token) as `super_admin` or `dev_admin`; API keys receive `403 USER_LOGIN_REQUIRED`. Debt collection must be enabled for the organization, otherwise `409 INKASSO_DISABLED`. The "Identify caller" setup itself is not part of this API: a `client_admin` of the organization, a `dev_admin` or a `super_admin` sets it up in the dashboard (see the [Case Data API](/guides/case-data-api#set-up-the-connection) for connecting your own system). On an agent with the new "Identify caller" setup, changing one of its parts or creating a `falldaten_abrufen` tool returns `409 IDENTIFY_CALLER_SETUP` (`This tool belongs to "Identify caller". Change it in the dashboard.`).
 
 ```bash
 curl -X POST -H "Authorization: Bearer $TP_TOKEN" -H "Content-Type: application/json" \

@@ -1073,7 +1073,9 @@ paths:
         "400":
           $ref: "#/components/responses/ValidationError"
         "409":
-          description: Tool with this name already exists for this agent
+          description: |
+            Tool with this name already exists for this agent, or `config.phone_number` contradicts
+            the linked employee (`CONFLICT`).
           content:
             application/json:
               schema:
@@ -1143,6 +1145,27 @@ paths:
           $ref: "#/components/responses/ValidationError"
         "404":
           $ref: "#/components/responses/NotFound"
+        "409":
+          description: |
+            `IDENTIFY_CALLER_SETUP` (this tool belongs to "Identify caller" and must be changed in
+            the dashboard) or `CONFLICT` (`config.phone_number` contradicts the linked employee).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              examples:
+                identifyCallerSetup:
+                  value:
+                    error:
+                      code: IDENTIFY_CALLER_SETUP
+                      message: 'This tool belongs to "Identify caller". Change it in the dashboard.'
+                      request_id: "req_abc123"
+                phoneConflict:
+                  value:
+                    error:
+                      code: CONFLICT
+                      message: "config.phone_number contradicts the number of the linked employee"
+                      request_id: "req_abc123"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
@@ -1162,6 +1185,17 @@ paths:
           description: Tool deleted
         "404":
           $ref: "#/components/responses/NotFound"
+        "409":
+          description: This tool belongs to "Identify caller" and must be changed in the dashboard (`IDENTIFY_CALLER_SETUP`)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                error:
+                  code: IDENTIFY_CALLER_SETUP
+                  message: 'This tool belongs to "Identify caller". Change it in the dashboard.'
+                  request_id: "req_abc123"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
@@ -4508,17 +4542,26 @@ components:
               request_id: "req_abc123"
     DebtCaseToolConflict:
       description: |
-        `INKASSO_DISABLED` (debt collection is not enabled for the organization) or `CONFLICT`
-        (the agent already has a tool with this name).
+        `INKASSO_DISABLED` (debt collection is not enabled for the organization), `CONFLICT`
+        (the agent already has a tool with this name), or `IDENTIFY_CALLER_SETUP` (the tool belongs
+        to "Identify caller" and must be changed in the dashboard).
       content:
         application/json:
           schema:
             $ref: "#/components/schemas/Error"
-          example:
-            error:
-              code: INKASSO_DISABLED
-              message: "Debt collection cases are not enabled for this organization"
-              request_id: "req_abc123"
+          examples:
+            inkassoDisabled:
+              value:
+                error:
+                  code: INKASSO_DISABLED
+                  message: "Debt collection cases are not enabled for this organization"
+                  request_id: "req_abc123"
+            identifyCallerSetup:
+              value:
+                error:
+                  code: IDENTIFY_CALLER_SETUP
+                  message: 'This tool belongs to "Identify caller". Change it in the dashboard.'
+                  request_id: "req_abc123"
     ForbiddenWorkflowWrite:
       description: |
         Insufficient permissions (`FORBIDDEN`; with a login only `super_admin` and `dev_admin`
@@ -4800,6 +4843,7 @@ components:
                 - POOL_EMPTY
                 - NOT_POOL_NUMBER
                 - INKASSO_DISABLED
+                - IDENTIFY_CALLER_SETUP
                 - USER_LOGIN_REQUIRED
                 - RATE_LIMITED
                 - INTERNAL_ERROR

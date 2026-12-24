@@ -38,6 +38,7 @@ Read-only access to assigned agents. Can add existing agents by phone number. Ca
 | **Edit LLM settings** | Yes | No | No | No |
 | **Edit voice settings** | Yes | No | Yes | No |
 | **Configure tools** | Yes | No | No | No |
+| **Set up "Identify caller"** (debt collection enabled) | Yes | No | Yes | No |
 | **Manage knowledge base** | Yes | No | No | No |
 | **Manage employees** | Yes | No | Yes | No |
 | **Switch employees active/inactive** (Mitarbeiter page) | Yes | No | Yes | No |
@@ -60,8 +61,8 @@ Read-only access to assigned agents. Can add existing agents by phone number. Ca
 
 When a Client-Admin opens an agent detail page, they see a simplified view:
 
-- **Visible:** Greeting, voice/speech settings, language, employees, forwarding slots, schedule
-- **Hidden:** System prompt, LLM settings, tools, knowledge base
+- **Visible:** Greeting, voice/speech settings, language, employees, forwarding slots, schedule, and "Identify caller" if debt collection is enabled
+- **Hidden:** System prompt, LLM settings, all other tools, knowledge base
 - **Save button:** Shows "Save Greeting" instead of "Save"
 
 This ensures clients can customize their agent's voice and behavior without modifying the core AI configuration.

@@ -108,7 +108,7 @@ Das steht nur Super-Admins und Dev-Admins offen. Allen anderen antwortet Claude:
 - **Agent:** lesen, anlegen und ändern – Name, Sprache, Anrede, Begrüßung, Grundtext, Stimme und Sprechtempo. Ein neuer Agent ist zuerst nicht aktiv. Sprachmodell und Webhooks gehen nur im Dashboard.
 - **Ablauf:** Schritte lesen, anlegen, ändern, verschieben und löschen, einzeln oder mehrere auf einmal. Je Schritt legst du fest, welche Werkzeuge der Agent nutzen darf. TalkPilot prüft vor dem Speichern, ob der Ablauf zusammenpasst, und sagt sonst je Schritt, was fehlt.
 - **Werkzeuge:** weiterleiten, eine Angabe erfragen, auflegen und den Widerspruch gegen die Aufzeichnung annehmen. Weiterleitungen gehen nur an deutsche Festnetz- und Mobilnummern. Andere Werkzeuge richtest du im Dashboard ein, dort löschst du Werkzeuge auch.
-- **Inkasso-Fälle:** Ist Inkasso für die Organisation eingeschaltet, richtet Claude die Werkzeuge „Informationen abgleichen“ und „Falldaten abrufen“ ein: welche Angaben der Anrufer bestätigen muss und was der Agent danach erfährt. Die Verbindung zu den Fällen setzt TalkPilot selbst.
+- **Inkasso-Fälle:** Das Werkzeug „Anrufer identifizieren“ prüft, wer anruft. Du richtest es im Dashboard ein: Agenten, Agent öffnen, Tools, „Anrufer identifizieren“. Claude erklärt dir die Einstellungen und passt danach Grundtext und Ablauf an. Zugangsdaten für dein eigenes System gehören nur in dieses Fenster, nie in den Chat. Ist Inkasso für die Organisation eingeschaltet, legt Claude außerdem Werkzeuge „Informationen abgleichen“ für andere Angaben an, etwa das Geburtsdatum, und ändert ältere Einrichtungen aus einzelnen Werkzeugen.
 - **Leitfaden:** Claude liest vor dem Anlegen einen kurzen Leitfaden von TalkPilot, wie ein guter Telefonagent aufgebaut ist.
 - **Telefonnummer:** eine freie Nummer zuweisen. Das kostet Geld, deshalb fragt Claude vorher nach.
 
@@ -117,7 +117,7 @@ Das steht nur Super-Admins und Dev-Admins offen. Allen anderen antwortet Claude:
 Beispiele:
 
 - „Leg einen Agenten für die Praxis Muster an: Deutsch, per Sie. Er fragt nach dem Anliegen, nimmt Terminwünsche und Rezepte auf und bietet sonst einen Rückruf an.“
-- „Leg einen Agenten an, der Auskunft zu unseren Inkasso-Fällen gibt. Der Anrufer nennt Aktenzeichen, Name und Postleitzahl.“
+- „Im Agenten ist ‚Anrufer identifizieren‘ eingerichtet. Bau den Ablauf so, dass er erst den Anrufer prüft und dann Auskunft zum Inkasso-Fall gibt.“
 - „Im Schritt ‚Rückruf‘ soll der Agent nicht mehr weiterleiten dürfen.“
 - „Nimm die letzte Änderung am Ablauf zurück.“
 

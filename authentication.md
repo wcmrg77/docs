@@ -37,6 +37,8 @@ Each API key has granular permissions that control which resources it can access
 | `organization:write` | Update organization settings |
 | `contacts:read` | List and read contacts (customer database) |
 | `contacts:write` | Create, update, and delete contacts |
+| `cases:read` | List and read [debt collection cases](/guides/cases-api), only in the key's own organization |
+| `cases:write` | Create, update, and settle debt collection cases, only in the key's own organization |
 
 When a request requires a permission the key doesn't have, the API returns `403 Forbidden`:
 

@@ -53,6 +53,8 @@ API key management endpoints. These endpoints require **Supabase JWT authenticat
 | `organization:write` | Update organization settings |
 | `contacts:read` | List and read contacts (customer database) |
 | `contacts:write` | Create, update, delete contacts |
+| `cases:read` | List and read [debt collection cases](/guides/cases-api), only in the key's own organization |
+| `cases:write` | Create, update, and settle debt collection cases, only in the key's own organization |
 
 ## Endpoints
 

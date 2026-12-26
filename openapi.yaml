@@ -100,6 +100,8 @@ tags:
     description: Read the organization's calendar (employee entries and expanded series) — user login only
   - name: Analysis
     description: Read the chapters of the call analysis (Auswertung) — user login only
+  - name: Debt Collection Cases
+    description: Create, update, read and settle debt collection cases (Inkasso) from your own system
   - name: API Keys
     description: Manage API keys (Dashboard JWT auth only; dev_admin)
 
@@ -4114,6 +4116,447 @@ paths:
           $ref: "#/components/responses/RateLimited"
 
   # ──────────────────────────────────────────
+  # Debt Collection Cases
+  # ──────────────────────────────────────────
+  /v1/organization/{orgId}/cases:
+    get:
+      operationId: listDebtCases
+      tags: [Debt Collection Cases]
+      summary: List cases
+      description: |
+        Lists the debt collection cases of the organization, newest first. Use `updated_since` to
+        pick up what changed since your last request, for example agreements made on the phone.
+        For this, send `amount_date` with your cases: without it, a case sent again on another day
+        counts as changed.
+
+        The date of birth is never returned. `iban` and `account_holder` of an agreement are only
+        returned for a single case.
+
+        **Permission:** `cases:read`. An API key only works in the organization it was created for.
+        See the guide [Debt Collection Cases](/guides/cases-api).
+      security:
+        - apiKey: []
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/PageParam"
+        - $ref: "#/components/parameters/LimitParam"
+        - name: status
+          in: query
+          description: Only cases with this status
+          schema:
+            $ref: "#/components/schemas/DebtCaseStatus"
+        - name: updated_since
+          in: query
+          description: Only cases changed at or after this time (ISO 8601). Cases sent without `amount_date` count as changed on every new day
+          schema:
+            type: string
+            format: date-time
+      responses:
+        "200":
+          description: Paginated list of cases
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/DebtCase"
+                  pagination:
+                    $ref: "#/components/schemas/Pagination"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/ForbiddenDebtCases"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+    post:
+      operationId: saveDebtCases
+      tags: [Debt Collection Cases]
+      summary: Create or update cases
+      description: |
+        Creates or updates 1 to 500 cases. The case number decides which case is meant; only its
+        digits count. Every case goes through the same check as a file import in the dashboard.
+
+        Valid cases are saved, the others are reported with **all** their mistakes in
+        `rejected_cases`; the status is `200` in both cases. Only a wrong structure (no list, more
+        than 500 cases, an unknown field, a list where a single value belongs) returns `400`, and
+        then nothing is saved. Fields without a value keep what is stored. Sending the same request
+        twice changes nothing the second time.
+
+        **Permission:** `cases:write`. An API key only works in the organization it was created for.
+        See the guide [Debt Collection Cases](/guides/cases-api).
+      security:
+        - apiKey: []
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DebtCasesRequest"
+            example:
+              {
+                "cases": [
+                  {
+                    "case_number": "IK-2045-1187",
+                    "salutation": "Frau",
+                    "first_name": "Erika",
+                    "last_name": "Musterfrau",
+                    "date_of_birth": "1984-06-21",
+                    "mobile_number": "+491711234567",
+                    "email": "erika.musterfrau@example.com",
+                    "street": "Musterstraße",
+                    "house_number": "12a",
+                    "postcode": "10115",
+                    "city": "Berlin",
+                    "country": "DE",
+                    "creditor": "Beispiel Versand GmbH",
+                    "reason": "Order of 3 March 2026",
+                    "contract_date": "2026-03-03",
+                    "invoices": [
+                      {
+                        "number": "R-1001",
+                        "date": "2026-03-05"
+                      }
+                    ],
+                    "open_amount": 184.5,
+                    "principal": 140,
+                    "interest": 4.5,
+                    "dunning_fees": 10,
+                    "collection_fees": 30,
+                    "amount_date": "2026-12-01",
+                    "due_since": "2026-04-15",
+                    "payment_reference": "20451187"
+                  },
+                  {
+                    "case_number": "IK-2045-1188",
+                    "company": "Muster Bau GmbH",
+                    "landline_number": "+49301234567",
+                    "email": "buchhaltung",
+                    "postcode": "20095",
+                    "city": "Hamburg",
+                    "creditor": "Beispiel Versand GmbH",
+                    "open_amount": 920,
+                    "principal": 900
+                  }
+                ]
+              }
+      responses:
+        "200":
+          description: Result with all rejected cases
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DebtCasesResult"
+              example:
+                {
+                  "created": 1,
+                  "updated": 0,
+                  "reopened": 0,
+                  "rejected": 1,
+                  "rejected_cases": [
+                    {
+                      "index": 1,
+                      "case_number": "IK-2045-1188",
+                      "errors": [
+                        {
+                          "field": "email",
+                          "reason": "invalid_email",
+                          "message": "Must be an email address",
+                          "value": "buchhaltung"
+                        },
+                        {
+                          "field": "open_amount",
+                          "reason": "sum_mismatch",
+                          "message": "The items minus amount_paid do not add up to open_amount",
+                          "value": {
+                            "sum": 900,
+                            "open_amount": 920
+                          }
+                        }
+                      ]
+                    }
+                  ],
+                  "ignored_custom_fields": []
+                }
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/ForbiddenDebtCases"
+        "409":
+          $ref: "#/components/responses/DebtCasesConflict"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /v1/organization/{orgId}/cases/validate:
+    post:
+      operationId: validateDebtCases
+      tags: [Debt Collection Cases]
+      summary: Validate cases
+      description: |
+        The same check and the same answer as [Create or update cases](/api-reference/debt-collection-cases/create-or-update-cases),
+        but nothing is saved. `created`, `updated` and `reopened` say what would happen.
+
+        **Permission:** `cases:write`.
+      security:
+        - apiKey: []
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DebtCasesRequest"
+            example:
+              {
+                "cases": [
+                  {
+                    "case_number": "IK-2045-1187",
+                    "salutation": "Frau",
+                    "first_name": "Erika",
+                    "last_name": "Musterfrau",
+                    "date_of_birth": "1984-06-21",
+                    "mobile_number": "+491711234567",
+                    "email": "erika.musterfrau@example.com",
+                    "street": "Musterstraße",
+                    "house_number": "12a",
+                    "postcode": "10115",
+                    "city": "Berlin",
+                    "country": "DE",
+                    "creditor": "Beispiel Versand GmbH",
+                    "reason": "Order of 3 March 2026",
+                    "contract_date": "2026-03-03",
+                    "invoices": [
+                      {
+                        "number": "R-1001",
+                        "date": "2026-03-05"
+                      }
+                    ],
+                    "open_amount": 184.5,
+                    "principal": 140,
+                    "interest": 4.5,
+                    "dunning_fees": 10,
+                    "collection_fees": 30,
+                    "amount_date": "2026-12-01",
+                    "due_since": "2026-04-15",
+                    "payment_reference": "20451187"
+                  },
+                  {
+                    "case_number": "IK-2045-1188",
+                    "company": "Muster Bau GmbH",
+                    "landline_number": "+49301234567",
+                    "email": "buchhaltung",
+                    "postcode": "20095",
+                    "city": "Hamburg",
+                    "creditor": "Beispiel Versand GmbH",
+                    "open_amount": 920,
+                    "principal": 900
+                  }
+                ]
+              }
+      responses:
+        "200":
+          description: Result of the check
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DebtCasesResult"
+              example:
+                {
+                  "created": 1,
+                  "updated": 0,
+                  "reopened": 0,
+                  "rejected": 1,
+                  "rejected_cases": [
+                    {
+                      "index": 1,
+                      "case_number": "IK-2045-1188",
+                      "errors": [
+                        {
+                          "field": "email",
+                          "reason": "invalid_email",
+                          "message": "Must be an email address",
+                          "value": "buchhaltung"
+                        },
+                        {
+                          "field": "open_amount",
+                          "reason": "sum_mismatch",
+                          "message": "The items minus amount_paid do not add up to open_amount",
+                          "value": {
+                            "sum": 900,
+                            "open_amount": 920
+                          }
+                        }
+                      ]
+                    }
+                  ],
+                  "ignored_custom_fields": []
+                }
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/ForbiddenDebtCases"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /v1/organization/{orgId}/cases/{caseNumber}:
+    get:
+      operationId: getDebtCase
+      tags: [Debt Collection Cases]
+      summary: Get a case
+      description: |
+        Returns one case with its status, the agreement made on the phone and the contact block.
+        The date of birth is never returned.
+
+        **Permission:** `cases:read`.
+      security:
+        - apiKey: []
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/CaseNumber"
+      responses:
+        "200":
+          description: The case
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DebtCase"
+              example:
+                {
+                  "id": "7b8c9d0e-1f2a-4b3c-8d4e-5f6a7b8c9d0e",
+                  "status": "installment_plan",
+                  "status_since": "2026-12-10T09:12:00Z",
+                  "settled_at": null,
+                  "case_number": "IK-2045-1187",
+                  "salutation": "Frau",
+                  "first_name": "Erika",
+                  "last_name": "Musterfrau",
+                  "company": null,
+                  "mobile_number": "+491711234567",
+                  "landline_number": null,
+                  "email": "erika.musterfrau@example.com",
+                  "do_not_contact": false,
+                  "street": "Musterstraße",
+                  "house_number": "12a",
+                  "postcode": "10115",
+                  "city": "Berlin",
+                  "country": "DE",
+                  "creditor": "Beispiel Versand GmbH",
+                  "reason": "Order of 3 March 2026",
+                  "contract_date": "2026-03-03",
+                  "invoices": [
+                    {
+                      "number": "R-1001",
+                      "date": "2026-03-05"
+                    }
+                  ],
+                  "open_amount": 184.5,
+                  "principal": 140,
+                  "interest": 4.5,
+                  "dunning_fees": 10,
+                  "collection_fees": 30,
+                  "expenses": null,
+                  "chargeback_fees": null,
+                  "amount_paid": null,
+                  "amount_date": "2026-12-01",
+                  "due_since": "2026-04-15",
+                  "risk_level": null,
+                  "iban": null,
+                  "payment_reference": "20451187",
+                  "installment_plan": null,
+                  "notes": null,
+                  "custom": {},
+                  "agreement": {
+                    "source": "inbound_call",
+                    "agreed_at": "2026-12-10T09:12:00Z",
+                    "promised_amount": null,
+                    "pay_by": null,
+                    "installment_count": 3,
+                    "installment_amount": 61.5,
+                    "first_installment_amount": 61.5,
+                    "last_installment_amount": 61.5,
+                    "first_due_date": "2027-01-01",
+                    "installment_fee": 0,
+                    "total_amount": 184.5,
+                    "payment_method": "direct_debit",
+                    "iban": "DE00123456780123456789",
+                    "account_holder": "Erika Musterfrau"
+                  },
+                  "last_contact_at": "2026-12-10T09:12:00Z",
+                  "created_at": "2026-12-01T06:00:00Z",
+                  "updated_at": "2026-12-10T09:12:00Z"
+                }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/ForbiddenDebtCases"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /v1/organization/{orgId}/cases/{caseNumber}/settle:
+    post:
+      operationId: settleDebtCase
+      tags: [Debt Collection Cases]
+      summary: Settle a case
+      description: |
+        Marks a case as settled. A settled case is no longer called. If it was settled before,
+        nothing changes and `changed` is `false`. No request body.
+
+        **Permission:** `cases:write`.
+      security:
+        - apiKey: []
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/CaseNumber"
+      responses:
+        "200":
+          description: The case is settled
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  case_number:
+                    type: string
+                  status:
+                    type: string
+                    enum: [settled]
+                  changed:
+                    type: boolean
+                    description: "`false` if the case was settled before"
+              example:
+                case_number: "IK-2045-1187"
+                status: settled
+                changed: true
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/ForbiddenDebtCases"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/DebtCasesConflict"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  # ──────────────────────────────────────────
   # API Keys (Dashboard JWT auth only)
   # ──────────────────────────────────────────
   /v1/api-keys:
@@ -4441,6 +4884,14 @@ components:
       schema:
         type: string
         format: uuid
+    CaseNumber:
+      name: caseNumber
+      in: path
+      required: true
+      description: Case number. Only the digits count, so `20451187` finds `IK-2045-1187`
+      schema:
+        type: string
+      example: "20451187"
     PageParam:
       name: page
       in: query
@@ -4718,6 +5169,40 @@ components:
                   code: AGENT_NOT_ACCESSIBLE
                   message: "API key does not have access to this agent"
                   request_id: "req_abc123"
+    ForbiddenDebtCases:
+      description: |
+        No access to the cases of this organization (`FORBIDDEN`): the API key lacks the permission,
+        belongs to another organization or is restricted to single agents; the role of the user may
+        not do this; or the call comes from a connected app such as Claude.
+        `INKASSO_DISABLED`: debt collection is not enabled for the organization.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          examples:
+            otherOrganization:
+              value:
+                error:
+                  code: FORBIDDEN
+                  message: "For debt collection cases, an API key only works in its own organization"
+                  request_id: "req_abc123"
+            debtCollectionDisabled:
+              value:
+                error:
+                  code: INKASSO_DISABLED
+                  message: "Debt collection is not enabled for this organization"
+                  request_id: "req_abc123"
+    DebtCasesConflict:
+      description: Another request is changing the same cases (`CONFLICT`). Nothing was saved, send the request again
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            error:
+              code: CONFLICT
+              message: "Another request is changing the same cases. Nothing was saved, send the request again."
+              request_id: "req_abc123"
     UserLoginRequired:
       description: |
         Only available with a user login (Dashboard session or the Claude connection),
@@ -6644,6 +7129,394 @@ components:
           type: integer
           description: "Contacts whose tag was renamed (0 if the name did not change)"
 
+    # ── Debt Collection Cases ──
+    DebtCaseStatus:
+      type: string
+      enum: [open, callback, promised, installment_plan, disputed, settled]
+
+    DebtCaseInstallmentPlan:
+      type: object
+      properties:
+        payment_method:
+          type: [string, "null"]
+        installment_count:
+          type: [integer, "null"]
+        installment_amount:
+          type: [number, "null"]
+        next_due_date:
+          type: [string, "null"]
+          format: date
+        amount_paid:
+          type: [number, "null"]
+        state:
+          type: string
+          enum: [active, cancelled, paid]
+          default: active
+
+    DebtCaseInput:
+      type: object
+      required: [case_number]
+      additionalProperties: false
+      properties:
+        case_number:
+          type: string
+          maxLength: 60
+          description: Case number. Only the digits count, at least one
+        salutation:
+          type: [string, "null"]
+          description: "`Herr` or `Frau`"
+        first_name:
+          type: [string, "null"]
+        last_name:
+          type: [string, "null"]
+        company:
+          type: [string, "null"]
+        date_of_birth:
+          type: [string, "null"]
+          format: date
+          description: Only used to check a caller. Never returned
+        mobile_number:
+          type: [string, "null"]
+          description: Best with country code. A leading 0 counts as Germany
+        landline_number:
+          type: [string, "null"]
+          description: Best with country code. A leading 0 counts as Germany
+        email:
+          type: [string, "null"]
+        do_not_contact:
+          type: [boolean, "null"]
+          description: "Contact block. `true` sets it, `false` does not lift it"
+        street:
+          type: [string, "null"]
+        house_number:
+          type: [string, "null"]
+        postcode:
+          type: [string, "null"]
+        city:
+          type: [string, "null"]
+        country:
+          type: [string, "null"]
+          description: Country code of two letters. Empty counts as Germany
+        creditor:
+          type: [string, "null"]
+          description: Who the money is owed to
+        reason:
+          type: [string, "null"]
+          description: What the claim is about
+        contract_date:
+          type: [string, "null"]
+          format: date
+        invoices:
+          type: [array, "null"]
+          maxItems: 50
+          items:
+            type: object
+            properties:
+              number:
+                type: [string, "null"]
+              date:
+                type: [string, "null"]
+                format: date
+        open_amount:
+          type: [number, "null"]
+          minimum: 0
+          description: Required for a new case
+        principal:
+          type: [number, "null"]
+          minimum: 0
+        interest:
+          type: [number, "null"]
+          minimum: 0
+        dunning_fees:
+          type: [number, "null"]
+          minimum: 0
+        collection_fees:
+          type: [number, "null"]
+          minimum: 0
+        expenses:
+          type: [number, "null"]
+          minimum: 0
+        chargeback_fees:
+          type: [number, "null"]
+          minimum: 0
+        amount_paid:
+          type: [number, "null"]
+          minimum: 0
+        amount_date:
+          type: [string, "null"]
+          format: date
+          description: Date the amounts were calculated. Default today, so the same case sent on another day counts as changed. Send it if you use `updated_since`
+        due_since:
+          type: [string, "null"]
+          format: date
+        risk_level:
+          type: [string, "null"]
+        iban:
+          type: [string, "null"]
+          description: Account to pay to, if it differs from the one in the settings
+        payment_reference:
+          type: [string, "null"]
+        installment_plan:
+          description: Installment plan in your system
+          oneOf:
+            - $ref: "#/components/schemas/DebtCaseInstallmentPlan"
+            - type: "null"
+        notes:
+          type: [string, "null"]
+          description: Note for your team. Added as a new line when sent again with another text
+        custom:
+          type: [object, "null"]
+          description: Your own columns of the case list, by the key of the column
+          additionalProperties:
+            type: [string, number, boolean, "null"]
+
+    DebtCasesRequest:
+      type: object
+      required: [cases]
+      properties:
+        cases:
+          type: array
+          minItems: 1
+          maxItems: 500
+          items:
+            $ref: "#/components/schemas/DebtCaseInput"
+
+    DebtCaseError:
+      type: object
+      properties:
+        field:
+          type: [string, "null"]
+          description: Field of the case, e.g. `email`, `invoices.date` or `custom.branch`
+        reason:
+          type: string
+          enum:
+            - required
+            - too_long
+            - invalid_amount
+            - invalid_number
+            - invalid_date
+            - invalid_phone_number
+            - missing_country_code
+            - invalid_email
+            - invalid_country
+            - invalid_boolean
+            - invalid_invoices
+            - invalid_installment_plan
+            - sum_mismatch
+            - duplicate
+            - invalid
+        message:
+          type: string
+        value:
+          description: The rejected value as it was read. For `sum_mismatch` an object with `sum` and `open_amount`
+
+    DebtCasesResult:
+      type: object
+      properties:
+        created:
+          type: integer
+        updated:
+          type: integer
+          description: Cases that already existed, also if nothing was different
+        reopened:
+          type: integer
+          description: Settled cases that are open again
+        rejected:
+          type: integer
+        rejected_cases:
+          type: array
+          items:
+            type: object
+            properties:
+              index:
+                type: integer
+                description: Position in `cases`, starting at 0
+              case_number:
+                type: [string, "null"]
+              errors:
+                type: array
+                items:
+                  $ref: "#/components/schemas/DebtCaseError"
+        ignored_custom_fields:
+          type: array
+          description: Keys in `custom` that do not exist in the organization. They were not saved
+          items:
+            type: string
+
+    DebtCaseAgreement:
+      type: object
+      properties:
+        source:
+          type: string
+          enum: [campaign, inbound_call, team]
+        agreed_at:
+          type: [string, "null"]
+          format: date-time
+        promised_amount:
+          type: [number, "null"]
+        pay_by:
+          type: [string, "null"]
+          format: date
+        installment_count:
+          type: [integer, "null"]
+        installment_amount:
+          type: [number, "null"]
+        first_installment_amount:
+          type: [number, "null"]
+        last_installment_amount:
+          type: [number, "null"]
+        first_due_date:
+          type: [string, "null"]
+          format: date
+        installment_fee:
+          type: [number, "null"]
+        total_amount:
+          type: [number, "null"]
+        payment_method:
+          type: [string, "null"]
+          enum: [bank_transfer, direct_debit, null]
+        iban:
+          type: [string, "null"]
+          description: Account of a direct debit. Only for a single case, not in the list
+        account_holder:
+          type: [string, "null"]
+          description: Only for a single case, not in the list
+
+    DebtCase:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        status:
+          $ref: "#/components/schemas/DebtCaseStatus"
+        status_since:
+          type: [string, "null"]
+          format: date-time
+        settled_at:
+          type: [string, "null"]
+          format: date-time
+        case_number:
+          type: string
+          maxLength: 60
+          description: Case number. Only the digits count, at least one
+        salutation:
+          type: [string, "null"]
+          description: "`Herr` or `Frau`"
+        first_name:
+          type: [string, "null"]
+        last_name:
+          type: [string, "null"]
+        company:
+          type: [string, "null"]
+        mobile_number:
+          type: [string, "null"]
+          description: Best with country code. A leading 0 counts as Germany
+        landline_number:
+          type: [string, "null"]
+          description: Best with country code. A leading 0 counts as Germany
+        email:
+          type: [string, "null"]
+        do_not_contact:
+          type: boolean
+          description: "Contact block: no calls to this person"
+        street:
+          type: [string, "null"]
+        house_number:
+          type: [string, "null"]
+        postcode:
+          type: [string, "null"]
+        city:
+          type: [string, "null"]
+        country:
+          type: [string, "null"]
+          description: Country code of two letters. Empty counts as Germany
+        creditor:
+          type: [string, "null"]
+          description: Who the money is owed to
+        reason:
+          type: [string, "null"]
+          description: What the claim is about
+        contract_date:
+          type: [string, "null"]
+          format: date
+        invoices:
+          type: [array, "null"]
+          maxItems: 50
+          items:
+            type: object
+            properties:
+              number:
+                type: [string, "null"]
+              date:
+                type: [string, "null"]
+                format: date
+        open_amount:
+          type: [number, "null"]
+          minimum: 0
+        principal:
+          type: [number, "null"]
+          minimum: 0
+        interest:
+          type: [number, "null"]
+          minimum: 0
+        dunning_fees:
+          type: [number, "null"]
+          minimum: 0
+        collection_fees:
+          type: [number, "null"]
+          minimum: 0
+        expenses:
+          type: [number, "null"]
+          minimum: 0
+        chargeback_fees:
+          type: [number, "null"]
+          minimum: 0
+        amount_paid:
+          type: [number, "null"]
+          minimum: 0
+        amount_date:
+          type: [string, "null"]
+          format: date
+          description: Date the amounts were calculated. Default today
+        due_since:
+          type: [string, "null"]
+          format: date
+        risk_level:
+          type: [string, "null"]
+        iban:
+          type: [string, "null"]
+          description: Account to pay to, if it differs from the one in the settings
+        payment_reference:
+          type: [string, "null"]
+        installment_plan:
+          description: Installment plan in your system
+          oneOf:
+            - $ref: "#/components/schemas/DebtCaseInstallmentPlan"
+            - type: "null"
+        notes:
+          type: [string, "null"]
+          description: Notes at the case
+        custom:
+          type: [object, "null"]
+          description: Your own columns of the case list, by the key of the column
+          additionalProperties:
+            type: [string, number, boolean, "null"]
+        agreement:
+          description: Agreement made on the phone or entered by your team
+          oneOf:
+            - $ref: "#/components/schemas/DebtCaseAgreement"
+            - type: "null"
+        last_contact_at:
+          type: [string, "null"]
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
     # ── API Key ──
     # ── Conversations ──
     ConversationChannel:
@@ -7279,6 +8152,8 @@ components:
         - contacts:read
         - contacts:write
         - performance:read
+        - cases:read
+        - cases:write
       description: |
         Available permissions:
         - `agents:read` — List and view agent configurations
@@ -7297,3 +8172,5 @@ components:
         - `contacts:read` — List and view contacts (customer database)
         - `contacts:write` — Create, update, delete contacts
         - `performance:read` — List and view call performance/QA data (latencies, token stats, transcript)
+        - `cases:read` — List and view debt collection cases (only in the key's own organization)
+        - `cases:write` — Create, update and settle debt collection cases (only in the key's own organization)

@@ -203,6 +203,16 @@
                 ]
               },
               {
+                "group": "Debt Collection Cases",
+                "pages": [
+                  "api-reference/debt-collection-cases/list-cases",
+                  "api-reference/debt-collection-cases/create-or-update-cases",
+                  "api-reference/debt-collection-cases/validate-cases",
+                  "api-reference/debt-collection-cases/get-a-case",
+                  "api-reference/debt-collection-cases/settle-a-case"
+                ]
+              },
+              {
                 "group": "API Keys",
                 "pages": [
                   "api-reference/api-keys/list-api-keys",
@@ -215,7 +225,7 @@
           },
           {
             "group": "Guides",
-            "pages": ["guides/email-postfach", "guides/claude", "guides/pagination", "guides/error-handling", "guides/rate-limiting", "guides/webhooks", "guides/case-data-api"]
+            "pages": ["guides/email-postfach", "guides/claude", "guides/pagination", "guides/error-handling", "guides/rate-limiting", "guides/webhooks", "guides/case-data-api", "guides/cases-api"]
           },
           {
             "group": "Code Examples",

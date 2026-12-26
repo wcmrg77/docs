@@ -39,6 +39,7 @@ Every error response follows this structure:
 | `403` | `READ_ONLY_CLIENT` | A connected app ([Claude](/guides/claude)) tried an operation it may not perform |
 | `403` | `CLAUDE_ACCESS_DISABLED` | The [Claude connection](/guides/claude) is disabled for all of the user's organizations |
 | `403` | `USER_LOGIN_REQUIRED` | The endpoint (conversations, calendar, analysis) is only available with a user login, not with an API key |
+| `403` | `INKASSO_DISABLED` | [Debt collection](/guides/cases-api) is not enabled for the organization |
 | `403` | `WORKFLOW_PROTECTED` | The change affects protected steps of a [workflow](/api/workflow) (login only) |
 | `403` | `WORKFLOW_LOCKED` | Agents of this organization cannot be changed by a connected app ([Claude](/guides/claude)) |
 | `404` | `NOT_FOUND` | Resource does not exist or is not accessible |

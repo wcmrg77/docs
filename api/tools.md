@@ -7,7 +7,7 @@ Tools are functions that an AI agent can invoke during a call. They extend the a
 
 ## Tool types
 
-The API accepts all 14 tool types of the product:
+The API accepts these tool types:
 
 | Type | Description |
 |------|-------------|
@@ -25,6 +25,9 @@ The API accepts all 14 tool types of the product:
 | `resolve_contact` | Establish how to reach the caller before a booking (`contact_mode: phone`) |
 | `list_available_slots` | Offer free appointment slots from the organization's connected calendar |
 | `book_appointment` | Book the chosen slot (same config as `list_available_slots`) |
+| `cancel_appointment` | Take back the appointment booked earlier in the same call |
+| `decline_recording` | Handle a caller who objects to the recording |
+| `mandate_check` | Ask whether the caller already has a running mandate (law firms); needs matching workflow steps, set it up together with TalkPilot support |
 
 Each type's required fields and ranges are checked on create and update; violations return `400 VALIDATION_ERROR` with `details[].field = "config"` and a message naming the sub-field.
 
@@ -237,6 +240,18 @@ Appointment booking on the organization's connected calendar (Dashboard > Kalend
 | `search_window_days` | integer | 1–60, default 14 |
 | `contact_mode` | string | `email` (default): the address from `email_variable` is required and the caller is invited. `phone`: a `resolve_contact` tool clears the channel first |
 | `email_variable` | string | Key in the extracted variables holding the caller's e-mail (default `email`) |
+
+### cancel_appointment
+
+Takes back the appointment that `book_appointment` booked earlier in the **same** call, so the caller can choose another slot. It never touches appointments from other calls.
+
+```json
+{ "max_cancellations": 2 }
+```
+
+| Config field | Type | Description |
+|-------------|------|-------------|
+| `max_cancellations` | integer | 1–5, default 2 — how often one call may cancel and rebook |
 
 ### resolve_contact
 

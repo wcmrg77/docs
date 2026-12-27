@@ -1012,6 +1012,14 @@ paths:
           ```json
           { "business_hours": { "mon": [["09:00", "12:00"], ["13:00", "17:00"]] }, "duration_minutes": 60, "lead_time_hours": 24, "search_window_days": 14, "contact_mode": "email", "email_variable": "email" }
           ```
+        - **`cancel_appointment`** — takes back the appointment booked earlier in the same call,
+          so the caller can choose another slot; it never touches appointments from other calls
+          ```json
+          { "max_cancellations": 2 }
+          ```
+        - **`mandate_check`** — asks whether the caller already has a running mandate and, after a
+          yes, for the first digits of the file number (`default_language`, `languages`,
+          `gate_variable`). It needs matching workflow steps; set this up together with TalkPilot support.
         - **`resolve_contact`** — clears the contact channel before a booking in `contact_mode: phone`;
           all sentences are yours, `{mitarbeiter}` is the only placeholder
           ```json
@@ -5960,6 +5968,9 @@ components:
         - resolve_contact
         - list_available_slots
         - book_appointment
+        - cancel_appointment
+        - decline_recording
+        - mandate_check
       description: |
         Tool types accepted by the API:
         - `http_request` — Make HTTP requests to external APIs
@@ -5976,6 +5987,9 @@ components:
         - `resolve_contact` — Establish how to reach the caller before booking (phone mode)
         - `list_available_slots` — Offer free appointment slots from the connected calendar
         - `book_appointment` — Book the chosen slot (same config as `list_available_slots`)
+        - `cancel_appointment` — Take back the appointment booked earlier in the same call
+        - `decline_recording` — Handle a caller who objects to the recording
+        - `mandate_check` — Ask whether the caller already has a running mandate (law firms)
 
     DebtCaseCheckSettings:
       type: object

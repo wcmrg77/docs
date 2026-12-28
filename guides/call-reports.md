@@ -48,7 +48,8 @@ Content-Type: application/json
 - Your endpoint has 15 seconds to answer. Store the report first and process it afterwards.
 
 A report is sent after the call has been evaluated, usually within a few minutes. You receive reports about calls that belong
-to a case. Outbound campaign calls are only reported if we reached the right person.
+to a case. Outbound campaign calls are only reported if we reached the right person. The one exception is a call in which someone
+asked not to be called again: you then receive a [report that says only that](#do-not-call-requests).
 
 ## Fields
 
@@ -62,7 +63,7 @@ Every field is always present. A value that does not apply is `null`. Ignore fie
 | `gespraechBeginn` | string | Start of the call, ISO 8601 with offset, time zone Europe/Berlin |
 | `dauerSekunden` | number | Duration in seconds |
 | `anrufergebnis` | string | Outcome of the call, see [below](#outcome) |
-| `identitaetBestaetigt` | boolean | `true` if the person confirmed their identity in the call. With `false`, the case was only looked up. |
+| `identitaetBestaetigt` | boolean | `true` if the person confirmed their identity in the call. With `false`, the case was only looked up, or the report is only a [do-not-call request](#do-not-call-requests). |
 | `anruferName` | string or null | Name of the person, if known |
 | `phoneNumber` | string or null | Phone number of the person. `null` if the number was withheld. |
 | `callbackNumber` | string or null | Number for the requested callback |
@@ -105,14 +106,53 @@ Every field is always present. A value that does not apply is `null`. Ignore fie
 | `iban` | string | IBAN of the person |
 | `kontoinhaber` | string or null | Account holder |
 | `gespeichert` | boolean | `true`: the direct debit was agreed. `false`: the person wanted it, but it could not be completed in the call. Please check it with them. |
+| `neueIban` | string or null | The person asked for a different account later in the call, but it was not saved. Check it before you collect. `null` if that did not happen. |
 
-The IBAN appears only here. In `transkript` and `zusammenfassung` it is replaced by `[IBAN]`.
+Example with `neueIban`: the direct debit was agreed for the first account, then the person named another one.
+
+```json
+"bankverbindung": {
+  "iban": "DE89370400440532013000",
+  "kontoinhaber": "Erika Mustermann",
+  "gespeichert": true,
+  "neueIban": "DE75512108001245126199"
+}
+```
+
+IBANs appear only here. In `transkript` and `zusammenfassung` they are replaced by `[IBAN]`.
 
 ### Do-not-call requests
 
 `kontaktsperre` is only set for outbound campaign calls (`richtung` is `ausgehend`). If the person calls in (`eingehend`) and asks
 not to be called again, the field is still `false`. **For inbound calls, `false` does not mean that you may call the person.**
 Check `zusammenfassung` and, if switched on, `transkript` for such a request before you call.
+
+If someone asks not to be called again before we could confirm who they are, we do not know whether it was the right person. The
+report then contains nothing about the conversation, whatever you switched on. `phoneNumber` is the number we called: please
+block it. Such a report looks like this:
+
+```json
+{
+  "anrufId": "3b9d7e14-6a52-4c08-8f3d-2e5a9c1b7f60",
+  "aktenzeichen": "24-10815",
+  "richtung": "ausgehend",
+  "gespraechBeginn": "2027-01-18T14:05:00+01:00",
+  "dauerSekunden": 21,
+  "anrufergebnis": "selbst_beantwortet",
+  "identitaetBestaetigt": false,
+  "anruferName": null,
+  "phoneNumber": "+493023125042",
+  "callbackNumber": null,
+  "callbackPreferredText": null,
+  "zusammenfassung": null,
+  "fallstatus": null,
+  "vereinbarung": null,
+  "bankverbindung": null,
+  "kontaktsperre": true,
+  "transkript": null,
+  "audioUrl": null
+}
+```
 
 ## Example
 
@@ -144,7 +184,8 @@ All data is made up.
   "bankverbindung": {
     "iban": "DE89370400440532013000",
     "kontoinhaber": "Erika Mustermann",
-    "gespeichert": true
+    "gespeichert": true,
+    "neueIban": null
   },
   "kontaktsperre": false,
   "transkript": "Agent: Guten Tag, wie kann ich Ihnen helfen?\nAnrufer: Ich möchte in Raten zahlen, meine IBAN ist [IBAN].",
@@ -184,8 +225,11 @@ and do not store it. Its `audioUrl` leads nowhere.
 
 ## Data protection
 
-Reports contain personal data and, for a direct debit, bank details. Do not write the body to your logs. If a call or a case is
-deleted at TalkPilot before its report was sent, the report is deleted as well. Reports you have already received are yours to delete.
+Reports contain personal data and, for a direct debit, bank details. Do not write the body to your logs.
+
+If a call is moved to the trash in the dashboard before its report was sent, the report is deleted right away. The same applies if a
+call or a case is deleted at TalkPilot. Restoring the call does not bring the report back. A report that is being sent at that very
+moment can still arrive. Reports you have already received are yours to delete.
 
 What we keep for the reports, and for how long:
 

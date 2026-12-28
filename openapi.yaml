@@ -1007,6 +1007,8 @@ paths:
           ```json
           { "value": { "name": "plz", "type": "digits" }, "rules": [{ "match": "in", "values": ["10115"], "outcome": "ok" }], "default_outcome": "nein", "unresolved_outcome": "nein", "outcomes": { "ok": { "say": "Passt." }, "nein": { "say": "Leider nicht." } } }
           ```
+          `source` (connection to the debt collection cases) is read-only and rejected here; create
+          such a check with `POST /v1/agents/{agentId}/inkasso-tools`.
         - **`list_available_slots`** / **`book_appointment`** — appointment booking on the
           organization's connected calendar; both tools share the same config
           ```json
@@ -1129,7 +1131,8 @@ paths:
         Partially update a tool. Only include changed fields. `tool_type` cannot be
         changed — a sent value is ignored, as are unknown fields. The `config` of a tool that is
         connected to the debt collection cases is changed with
-        `PATCH /v1/agents/{agentId}/inkasso-tools/{toolId}`.
+        `PATCH /v1/agents/{agentId}/inkasso-tools/{toolId}`; its `config.source` is read-only and is
+        only accepted unchanged.
       parameters:
         - $ref: "#/components/parameters/AgentId"
         - $ref: "#/components/parameters/ToolId"
@@ -5902,7 +5905,11 @@ components:
             Tool-specific configuration (depends on `tool_type`). Addresses the voice agent calls
             during the conversation must be public `https` addresses; placeholders are allowed in path
             and query, not in the host name: `url` (`http_request`), every `*_url` field
-            (`identify_caller`) and `source.url` (`verify_value`).
+            (`identify_caller`).
+
+            `source` (`verify_value`) is read-only: a tool cannot be created with it
+            (`400 VALIDATION_ERROR`, `details[].field = "config.source"`). Use
+            `POST /v1/agents/{agentId}/inkasso-tools` instead.
         is_enabled:
           type: boolean
           default: true
@@ -5937,7 +5944,11 @@ components:
             Tool-specific configuration (depends on `tool_type`). Addresses the voice agent calls
             during the conversation must be public `https` addresses; placeholders are allowed in path
             and query, not in the host name: `url` (`http_request`), every `*_url` field
-            (`identify_caller`) and `source.url` (`verify_value`).
+            (`identify_caller`).
+
+            `source` (`verify_value`, `falldaten_abrufen`) is read-only: send it back exactly as you
+            read it. Changing, adding or removing it returns `400 VALIDATION_ERROR`
+            (`details[].field = "config.source"`).
         is_enabled:
           type: boolean
         priority:

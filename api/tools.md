@@ -217,6 +217,8 @@ Deterministic check of a dictated value: the value is parsed from the transcript
 
 Every outcome referenced in `rules`, `default_outcome` and `unresolved_outcome` must be a key of `outcomes`.
 
+A tool that is connected to the debt collection cases carries `source` instead of rules. `source` is **read-only**: when you update such a tool, send it back exactly as you read it. Creating a tool with `source`, or changing, adding or removing it, returns `400 VALIDATION_ERROR` with `details[].field = "config.source"`. Create these tools with the [debt case tools](#debt-case-tools) endpoints.
+
 ### list_available_slots / book_appointment
 
 Appointment booking on the organization's connected calendar (Dashboard > Kalender). Both tools take the **same** config — they work on one slot grid.

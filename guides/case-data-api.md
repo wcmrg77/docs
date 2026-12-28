@@ -286,6 +286,7 @@ towards the same limit as **Test connection**. In test calls to the agent, no ag
 - After failed attempts to identify a caller, we keep an encoded value for the case for a limited time, to block further attempts. The case number cannot be read from it.
 - After the caller is identified, the case data go to the language model of the agent, so that it can talk about the case.
 - An agreement you were sent is kept for 24 hours, including the account of a direct debit. It makes sure that nothing is sent twice during the call. It is never logged.
+- **If call reports are switched on, the agreement is also part of the report.** We delete it as soon as the report has arrived or failed for good. While the report is waiting, that can take longer than 24 hours: see [how long we keep reports](/guides/call-reports#data-protection).
 - **What is said in the call is kept as in every call:** a name or an amount that is spoken is in the transcript and, if the call is recorded, in the recording.
 
 ## Checklist

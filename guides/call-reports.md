@@ -97,6 +97,10 @@ Every field is always present. A value that does not apply is `null`. Ignore fie
 | `zugesagterBetrag` | number or null | Amount the person promised to pay, in euros |
 | `zahlungBis` | string or null | Date by which they promised to pay, `YYYY-MM-DD` |
 
+If we look up cases in your own system, you already received an instalment agreement
+[during the call](/guides/case-data-api#installment-agreements): `vereinbarung` is the same agreement, not a second one, and you
+recognize it by the same call ID (`anrufId` here, `call_id` there).
+
 ### Bank details
 
 `bankverbindung` is only filled if the person wanted a direct debit in this call.
@@ -240,4 +244,5 @@ What we keep for the reports, and for how long:
   whether the report arrived. The case number cannot be read from it.
 - **If we look up cases in your own system** ([Case Data API](/guides/case-data-api#what-we-store)), we keep the case number the
   caller said for up to 25 hours after it expires, instead of up to one hour, while reports are switched on. It expires 15 minutes
-  after its last use in the call.
+  after its last use in the call. An instalment agreement that we sent to your system during the call is deleted together with the
+  content of the report, or after 24 hours if no report is waiting.

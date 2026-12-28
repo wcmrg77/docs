@@ -282,6 +282,7 @@ towards the same limit as **Test connection**. In test calls to the agent, no ag
 - **Your answers are not stored, cached or logged.** Each one is used for its request and then dropped.
 - During the call we keep the case number the caller said, because we need it to ask again. It is valid for 15 minutes after its last use and deleted within an hour after that.
 - With it we keep an encoded value of the details of the case that matched, to notice when they change during the call. The details cannot be read from it, and it is deleted together with the case number.
+- **If [call reports](/guides/call-reports) are switched on, both are kept longer:** they are deleted within 25 hours, instead of one hour, after the 15 minutes have passed. We need them to match the report to the case after the call. The report itself also contains the case number: see [how long we keep reports](/guides/call-reports#data-protection).
 - After failed attempts to identify a caller, we keep an encoded value for the case for a limited time, to block further attempts. The case number cannot be read from it.
 - After the caller is identified, the case data go to the language model of the agent, so that it can talk about the case.
 - An agreement you were sent is kept for 24 hours, including the account of a direct debit. It makes sure that nothing is sent twice during the call. It is never logged.

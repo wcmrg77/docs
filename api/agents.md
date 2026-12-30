@@ -49,7 +49,7 @@ Agents are the central entity in TalkPilot — AI voice bots that handle phone c
 | `thinking_sound_enabled` | boolean | Subtle sound while the agent waits for the LLM |
 | `thinking_sound_volume` | number | 0–1 |
 | `aic_enhancement_enabled` | boolean | On-device voice-focus enhancement before speech recognition (never null, use `false`) |
-| `retention_days` | integer | GDPR retention of call data in days, null = default 90 (read-only) |
+| `retention_days` | integer | No longer used. Retention periods are set per organization: recordings 90 days, call content 180 days by default (read-only) |
 | `metadata` | object | Provider tuning such as Flux/EOU settings (read-only) |
 | `created_at` | datetime | Creation timestamp |
 | `updated_at` | datetime | Last update timestamp |

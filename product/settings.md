@@ -54,7 +54,7 @@ Manage soft-deleted calls:
 | **Delete** | Permanently remove a call from the customer's view (cannot be undone) |
 | **Empty trash** | Remove all trashed calls at once |
 
-Deleting a call sets `calls.hidden_at`. The row and all of its data stay in the database — the call is simply no longer visible in the dashboard or the public API, and it cannot be restored from the UI. The data is removed by the regular retention cleanup once the agent's `retention_days` (default 90) have passed, or on a GDPR erasure request.
+Deleting a call sets `calls.hidden_at`. The row and all of its data stay in the database — the call is simply no longer visible in the dashboard or the public API, and it cannot be restored from the UI. The data is removed by the regular retention cleanup once the organization's retention periods have passed (by default 90 days for recordings, 180 days for transcripts, summaries and phone numbers), or on a GDPR erasure request.
 
 Dev-Admins see a separate **Permanently deleted calls** card below the trash listing these hidden calls (read-only).
 

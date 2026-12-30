@@ -5508,7 +5508,7 @@ components:
         retention_days:
           type: [integer, "null"]
           readOnly: true
-          description: "GDPR retention of call data in days (null = default 90). Managed in the Dashboard"
+          description: "No longer used. Retention periods are set per organization: recordings 90 days, call content 180 days by default"
         metadata:
           type: [object, "null"]
           readOnly: true

@@ -74,6 +74,8 @@ tags:
     description: Manage AI agent configurations
   - name: Workflow
     description: Multi-state conversation flow of an agent
+  - name: Releases
+    description: Versions of an agent (being rolled out; write access is limited to TalkPilot administrators for now)
   - name: Tools
     description: Manage agent tools (HTTP requests, call transfers, etc.)
   - name: Employees
@@ -498,6 +500,11 @@ paths:
         number gets `409 AGENT_HAS_NUMBER`; if no pool number is free, the
         response is `409 POOL_EMPTY`.
 
+        In an organization that has versioning, an agent needs its first release
+        before it can get a number, otherwise the response is
+        `409 RELEASE_REQUIRED`. Agents that cannot be released (blocker
+        `NOT_RELEASABLE` in the release status) are exempt.
+
         The number is also written to the agent's employees and forwarding
         slots (`agent_phone_number`), which is how call routing finds them at
         runtime.
@@ -572,7 +579,7 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
         "409":
-          description: The agent already has a phone number, or the pool is empty
+          description: The agent already has a phone number, the pool is empty, or the agent needs a release first
           content:
             application/json:
               schema:
@@ -589,6 +596,12 @@ paths:
                     error:
                       code: POOL_EMPTY
                       message: "Keine freie Pool-Nummer — `provision_number.py pool-auffuellen`"
+                      request_id: "req_abc123"
+                releaseRequired:
+                  value:
+                    error:
+                      code: RELEASE_REQUIRED
+                      message: "The agent needs a release before it can get a phone number"
                       request_id: "req_abc123"
         "429":
           $ref: "#/components/responses/RateLimited"
@@ -902,6 +915,312 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/ForbiddenWorkflowWrite"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  # ──────────────────────────────────────────
+  # Releases
+  # ──────────────────────────────────────────
+  /v1/agents/{agentId}/release-status:
+    get:
+      operationId: getAgentReleaseStatus
+      tags: [Releases]
+      summary: Get release status
+      description: |
+        Compares the current draft of the agent (settings, tools and knowledge) with
+        its active release: what has changed, whether a test is still required and
+        what prevents a release. An agent without a release has `active_version` `null`.
+
+        **Being rolled out:** releases are available for organizations that have versioning.
+        TalkPilot starts it per organization. Reading is possible with `agents:read`.
+      parameters:
+        - $ref: "#/components/parameters/AgentId"
+      responses:
+        "200":
+          description: Release status of the agent
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AgentReleaseStatus"
+              example:
+                active_version: 2
+                latest_version: 3
+                has_changes: true
+                config_changed: true
+                knowledge_changed: false
+                test_required: true
+                tested: false
+                can_release: false
+                blockers:
+                  - code: KNOWLEDGE_NOT_READY
+                    documents: ["Price list"]
+                organization_versioned: true
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/ForbiddenReleaseRead"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /v1/agents/{agentId}/releases:
+    get:
+      operationId: listAgentReleases
+      tags: [Releases]
+      summary: List releases
+      description: |
+        Returns the releases of an agent, newest first. `active` marks the release
+        that is currently in use.
+
+        **Being rolled out:** releases are available for organizations that have versioning.
+        TalkPilot starts it per organization. Reading is possible with `agents:read`.
+      parameters:
+        - $ref: "#/components/parameters/AgentId"
+        - $ref: "#/components/parameters/PageParam"
+        - $ref: "#/components/parameters/LimitParam"
+      responses:
+        "200":
+          description: List of releases
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, pagination]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/AgentReleaseListItem"
+                  pagination:
+                    $ref: "#/components/schemas/Pagination"
+              example:
+                data:
+                  - version: 1
+                    note: "First release"
+                    test_skipped: false
+                    created_by: "7a1d3c52-9e4b-4f60-8b2a-1c5d6e7f8a90"
+                    created_by_name: "Ada Example"
+                    created_at: "2026-12-23T10:00:00+00:00"
+                    active: true
+                pagination:
+                  page: 1
+                  limit: 20
+                  total: 1
+                  pages: 1
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/ForbiddenReleaseRead"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+    post:
+      operationId: createAgentRelease
+      tags: [Releases]
+      summary: Create a release
+      description: |
+        Stores the current draft of the agent as a new version and activates it.
+        If settings or tools have changed since the active release, the draft must have
+        been tested, unless `skip_test` is `true` (`super_admin` only). A change of the
+        knowledge alone needs no test.
+
+        **Being rolled out:** releases are available for organizations that have versioning.
+        TalkPilot starts it per organization. Writing requires the dashboard login of a
+        `super_admin`, `dev_admin` or `client_admin`.
+        API keys are rejected with `403 FORBIDDEN`, even with `agents:write`, and
+        connected apps with `403 READ_ONLY_CLIENT`.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/AgentId"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                note:
+                  type: [string, "null"]
+                  maxLength: 500
+                  description: What changed in this release
+                skip_test:
+                  type: boolean
+                  default: false
+                  description: |
+                    Release although the current draft has not been tested. Only for `super_admin`,
+                    otherwise `403 FORBIDDEN`.
+                knowledge_only:
+                  type: boolean
+                  default: false
+                  description: |
+                    Release only if nothing but the knowledge has changed since the active release,
+                    otherwise `409 CONFIG_CHANGED`. Cannot be combined with `skip_test: true`.
+            example:
+              note: "New opening hours"
+              skip_test: false
+      responses:
+        "201":
+          description: Release created and activated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AgentRelease"
+              example:
+                version: 3
+                note: "New opening hours"
+                test_skipped: false
+                created_by: "7a1d3c52-9e4b-4f60-8b2a-1c5d6e7f8a90"
+                created_at: "2026-12-23T10:00:00+00:00"
+                active: true
+        "400":
+          description: Invalid request body (`VALIDATION_ERROR`)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                error:
+                  code: VALIDATION_ERROR
+                  message: "Invalid request body"
+                  details:
+                    - field: "skip_test"
+                      message: "Must be a boolean"
+                  request_id: "req_abc123"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: |
+            The draft cannot be released:
+
+            - `NO_CHANGES`: nothing has changed since the active release
+            - `TEST_REQUIRED`: the current draft has not been tested
+            - `KNOWLEDGE_NOT_READY`: `details` lists the titles of the documents that are
+              not ready or changed during the release
+            - `NOT_RELEASABLE`: `details` lists the reasons, see `reasons` in the release status
+            - `VERSIONING_NOT_STARTED`: the organization has no versioning yet, so the agent
+              cannot get its first release
+            - `NO_ACTIVE_RELEASE`: `knowledge_only` for an agent without a release
+            - `CONFIG_CHANGED`: `knowledge_only`, but settings or tools have changed as well
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              examples:
+                noChanges:
+                  value:
+                    error:
+                      code: NO_CHANGES
+                      message: "The agent has no changes since the active release"
+                      request_id: "req_abc123"
+                testRequired:
+                  value:
+                    error:
+                      code: TEST_REQUIRED
+                      message: "The current draft has not been tested"
+                      request_id: "req_abc123"
+                knowledgeNotReady:
+                  value:
+                    error:
+                      code: KNOWLEDGE_NOT_READY
+                      message: "Some knowledge documents are not ready to be released"
+                      details:
+                        - field: "knowledge"
+                          message: "Price list"
+                      request_id: "req_abc123"
+                notReleasable:
+                  value:
+                    error:
+                      code: NOT_RELEASABLE
+                      message: "This agent cannot be released"
+                      details:
+                        - field: "agent"
+                          message: "external_tool_settings"
+                      request_id: "req_abc123"
+                versioningNotStarted:
+                  value:
+                    error:
+                      code: VERSIONING_NOT_STARTED
+                      message: "Versioning has not been started for this organization"
+                      request_id: "req_abc123"
+                noActiveRelease:
+                  value:
+                    error:
+                      code: NO_ACTIVE_RELEASE
+                      message: "The agent has no active release"
+                      request_id: "req_abc123"
+                configChanged:
+                  value:
+                    error:
+                      code: CONFIG_CHANGED
+                      message: "Settings or tools have changed since the active release"
+                      request_id: "req_abc123"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/ForbiddenReleaseWrite"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /v1/agents/{agentId}/releases/{version}/activate:
+    post:
+      operationId: activateAgentRelease
+      tags: [Releases]
+      summary: Activate a release
+      description: |
+        Makes an existing release the active one, for example to go back to an earlier
+        version. The draft of the agent is not changed. Activating the release that is
+        already active changes nothing.
+
+        **Being rolled out:** releases are available for organizations that have versioning.
+        TalkPilot starts it per organization. Writing requires the dashboard login of a
+        `super_admin`, `dev_admin` or `client_admin`.
+        API keys are rejected with `403 FORBIDDEN`, even with `agents:write`, and
+        connected apps with `403 READ_ONLY_CLIENT`.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/AgentId"
+        - name: version
+          in: path
+          required: true
+          description: Version number of the release
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        "200":
+          description: Release activated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AgentRelease"
+              example:
+                version: 2
+                note: "Shorter greeting"
+                test_skipped: false
+                created_by: "7a1d3c52-9e4b-4f60-8b2a-1c5d6e7f8a90"
+                created_at: "2026-12-20T09:30:00+00:00"
+                active: true
+        "404":
+          description: Agent or release not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                error:
+                  code: NOT_FOUND
+                  message: "Release not found"
+                  request_id: "req_abc123"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/ForbiddenReleaseWrite"
         "429":
           $ref: "#/components/responses/RateLimited"
 
@@ -3525,7 +3844,7 @@ paths:
           name them and grants of other agents stay untouched; title and content can only be
           changed on documents one of its agents uses, otherwise `403`.
         - Every change to title or content of a manual document keeps the previous state in the
-          version history (`GET …/versions`). There is no delete endpoint.
+          version history (`GET …/versions`).
       parameters:
         - $ref: "#/components/parameters/OrgId"
         - $ref: "#/components/parameters/KnowledgeDocId"
@@ -3602,6 +3921,77 @@ paths:
                     type: array
                     items:
                       $ref: "#/components/schemas/KnowledgeDocumentVersion"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /v1/organization/{orgId}/knowledge/release-usage:
+    get:
+      operationId: listKnowledgeReleaseUsage
+      tags: [Company Knowledge]
+      summary: List documents used by releases
+      description: |
+        Every document of the organization that at least one agent release contains, sorted by
+        title. This includes documents that were deleted but are still part of a release
+        (`exists: false`).
+
+        Requires the dashboard login of a `super_admin`, `dev_admin` or `client_admin`. API keys
+        are rejected with `403 FORBIDDEN`, connected apps with `403 READ_ONLY_CLIENT`.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+      responses:
+        "200":
+          description: Documents used by releases
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/KnowledgeReleaseUsage"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /v1/organization/{orgId}/knowledge/{docId}/purge:
+    post:
+      operationId: purgeOrganizationKnowledge
+      tags: [Company Knowledge]
+      summary: Permanently delete a document
+      description: |
+        Deletes the document, its version history, its file and its text in **every release** of the
+        organization's agents, including the active ones. It takes effect on the next call and
+        cannot be undone; activating an earlier release does not bring the text back. It also works
+        for a document that was already deleted but is still part of a release.
+
+        Requires the dashboard login of a `super_admin`, `dev_admin` or `client_admin`. API keys
+        are rejected with `403 FORBIDDEN`, connected apps with `403 READ_ONLY_CLIENT`.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/KnowledgeDocId"
+      responses:
+        "200":
+          description: Document deleted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/KnowledgePurgeResult"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
@@ -5157,6 +5547,54 @@ components:
                   code: AGENT_NOT_ACCESSIBLE
                   message: "API key does not have access to this agent"
                   request_id: "req_abc123"
+    ForbiddenReleaseRead:
+      description: |
+        Insufficient permissions or blocked login (`FORBIDDEN`), or the agent is outside the
+        key's `allowed_agent_ids` (`AGENT_NOT_ACCESSIBLE`)
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          examples:
+            missingPermission:
+              value:
+                error:
+                  code: FORBIDDEN
+                  message: "API key lacks required permission: agents:read"
+                  request_id: "req_abc123"
+            agentNotAccessible:
+              value:
+                error:
+                  code: AGENT_NOT_ACCESSIBLE
+                  message: "API key does not have access to this agent"
+                  request_id: "req_abc123"
+    ForbiddenReleaseWrite:
+      description: |
+        Called with an API key or by a login without the required role (`FORBIDDEN`), or by a
+        connected app (`READ_ONLY_CLIENT`)
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          examples:
+            apiKey:
+              value:
+                error:
+                  code: FORBIDDEN
+                  message: "Agent releases can only be changed with a dashboard login, not with an API key"
+                  request_id: "req_abc123"
+            role:
+              value:
+                error:
+                  code: FORBIDDEN
+                  message: "Insufficient role for permission: agents:write"
+                  request_id: "req_abc123"
+            connectedApp:
+              value:
+                error:
+                  code: READ_ONLY_CLIENT
+                  message: "Connected apps may not use permission: agents:write"
+                  request_id: "req_abc123"
     Forbidden:
       description: |
         Insufficient permissions (`FORBIDDEN`), or the agent is outside the key's
@@ -5338,6 +5776,7 @@ components:
                 - AGENT_HAS_NUMBER
                 - POOL_EMPTY
                 - NOT_POOL_NUMBER
+                - RELEASE_REQUIRED
                 - INKASSO_DISABLED
                 - IDENTIFY_CALLER_SETUP
                 - USER_LOGIN_REQUIRED
@@ -5351,6 +5790,13 @@ components:
                 - NO_WORKFLOW_VERSION
                 - RANGE_TOO_LARGE
                 - VOICE_NOT_FOUND
+                - NO_CHANGES
+                - TEST_REQUIRED
+                - KNOWLEDGE_NOT_READY
+                - NOT_RELEASABLE
+                - VERSIONING_NOT_STARTED
+                - NO_ACTIVE_RELEASE
+                - CONFIG_CHANGED
             message:
               type: string
             details:
@@ -5779,6 +6225,116 @@ components:
         id:
           type: string
           description: "Must reference an existing step id"
+
+    AgentRelease:
+      type: object
+      required: [version, note, test_skipped, created_by, created_at, active]
+      properties:
+        version:
+          type: integer
+          minimum: 1
+          description: Counts up from 1 for each agent
+        note:
+          type: [string, "null"]
+        test_skipped:
+          type: boolean
+          description: The release needed a test but was created without one
+        created_by:
+          type: [string, "null"]
+          format: uuid
+          description: User who created the release
+        created_at:
+          type: string
+          format: date-time
+        active:
+          type: boolean
+          description: Whether this release is currently in use
+
+    AgentReleaseListItem:
+      allOf:
+        - $ref: "#/components/schemas/AgentRelease"
+        - type: object
+          required: [created_by_name]
+          properties:
+            created_by_name:
+              type: [string, "null"]
+              description: |
+                Name of the user who created the release, or the email address if there is no
+                name. `null` if TalkPilot started versioning, the user no longer exists, or the
+                user is not a member of the agent's organization. Only the dashboard login of a
+                `super_admin` also gets the names of users outside the organization.
+
+    AgentReleaseStatus:
+      type: object
+      required:
+        - active_version
+        - latest_version
+        - has_changes
+        - config_changed
+        - knowledge_changed
+        - test_required
+        - tested
+        - can_release
+        - blockers
+        - organization_versioned
+      properties:
+        active_version:
+          type: [integer, "null"]
+          description: Version in use, `null` without a release
+        latest_version:
+          type: [integer, "null"]
+          description: Highest version, `null` without a release
+        has_changes:
+          type: boolean
+          description: The draft differs from the active release
+        config_changed:
+          type: boolean
+          description: Settings or tools differ from the active release
+        knowledge_changed:
+          type: boolean
+          description: Knowledge differs from the active release
+        test_required:
+          type: boolean
+          description: Releasing the draft requires a test, because settings or tools have changed
+        tested:
+          type: boolean
+          description: The current draft has been tested
+        can_release:
+          type: boolean
+          description: The draft can be released now without `skip_test`
+        blockers:
+          type: array
+          description: What prevents a release, even with `skip_test`; empty if nothing does
+          items:
+            oneOf:
+              - type: object
+                required: [code, reasons]
+                properties:
+                  code:
+                    type: string
+                    const: NOT_RELEASABLE
+                  reasons:
+                    type: array
+                    description: |
+                      - `external_tool_settings`: a tool has settings that are stored outside the agent
+                    items:
+                      type: string
+                      enum: [external_tool_settings]
+              - type: object
+                required: [code, documents]
+                properties:
+                  code:
+                    type: string
+                    const: KNOWLEDGE_NOT_READY
+                  documents:
+                    type: array
+                    description: Titles of the documents that are not ready
+                    items:
+                      type: string
+        organization_versioned:
+          type: boolean
+          description: |
+            The organization of the agent has versioning: at least one of its agents has a release
 
     WorkflowResponse:
       type: object
@@ -6661,6 +7217,46 @@ components:
         context:
           type: string
           description: "The new passage with some surrounding text"
+
+    KnowledgeReleaseUsage:
+      type: object
+      properties:
+        document_id:
+          type: string
+          format: uuid
+        title:
+          type: string
+          description: "Title in the newest release that contains the document"
+        exists:
+          type: boolean
+          description: "`false`: the document was deleted, but releases still contain its text"
+        releases:
+          type: integer
+          description: "Number of releases that contain the document"
+        active_agents:
+          type: array
+          description: "Agents whose active release contains the document"
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+                format: uuid
+              name:
+                type: string
+
+    KnowledgePurgeResult:
+      type: object
+      properties:
+        document_deleted:
+          type: boolean
+          description: "`false`: the document had already been deleted, only its text in releases was removed"
+        releases:
+          type: integer
+          description: "Number of releases the document was removed from"
+        file_deleted:
+          type: [boolean, "null"]
+          description: "`false`: the uploaded file is not deleted yet; it is retried daily, unless another document uses it. `null`: this request found no file to delete"
 
     KnowledgeDocumentVersion:
       type: object

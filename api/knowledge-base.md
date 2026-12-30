@@ -120,13 +120,16 @@ POST  /v1/organization/{orgId}/knowledge                     create { title, con
 GET   /v1/organization/{orgId}/knowledge/{docId}             read, content paged in characters (offset, limit)
 PATCH /v1/organization/{orgId}/knowledge/{docId}             { title?, content? | edits?, agent_ids? }
 GET   /v1/organization/{orgId}/knowledge/{docId}/versions    previous versions (?include_content=true)
+GET   /v1/organization/{orgId}/knowledge/release-usage       documents used by agent releases
+POST  /v1/organization/{orgId}/knowledge/{docId}/purge       delete permanently, also from all releases
 ```
 
 - **Access:** like the Dashboard page. With a Dashboard login only `super_admin`, `dev_admin` and `client_admin` (also for reading); API keys need `kb:read` / `kb:write`. An organization outside the caller's scope returns `404`. Writes made with a login run with the user's own database rights.
 - **`agent_ids`** lists the agents that use the document; on `PATCH` it replaces the grants exactly. Agents must belong to the organization (`400` otherwise). An API key limited to certain agents only manages those agents: it may only name them in `agent_ids`, grants of other agents stay untouched, and it can only change title or content of documents one of its agents uses (`403` otherwise).
 - **`edits`** changes individual passages instead of resending the whole text: `[{ "old_text": "…", "new_text": "…" }]`. Every `old_text` must occur exactly once, otherwise `400` naming the passage and nothing is changed. `content` and `edits` are mutually exclusive.
-- Only `manual` documents can have their **content** changed; website and file documents are maintained at their source (`409 SOURCE_MANAGED`). Title and `agent_ids` can always be changed. There is no delete endpoint — deleting stays in the Dashboard.
+- Only `manual` documents can have their **content** changed; website and file documents are maintained at their source (`409 SOURCE_MANAGED`). Title and `agent_ids` can always be changed. The only deletion here is the permanent one (`purge`); ordinary deleting stays in the Dashboard.
 - A content change sets `status` back to `pending`; once the pipeline is done (`ready`) the new text is live in the conversations of the granted agents.
+- **Permanent deletion** (`purge`) removes the document, its version history, its file and its text in every release, including the active ones. It cannot be undone. `release-usage` lists the documents releases contain, also ones already deleted. Both need the Dashboard login of a `super_admin`, `dev_admin` or `client_admin`; API keys and connected apps get `403`.
 - **Version history:** before every change to the title or content of a `manual` document, the previous state is kept (last 20 per document) — for changes from the Dashboard, the API and Claude alike. `changed_via` says how it was changed: `nutzer` (login), `claude` (Claude connection) or `system` (API key, background job). To restore a version, send its content with `PATCH`.
 
 Full reference: [Company Knowledge endpoints](/api-reference/company-knowledge/list-company-knowledge-documents).

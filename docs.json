@@ -88,6 +88,15 @@
                 ]
               },
               {
+                "group": "Releases",
+                "pages": [
+                  "api-reference/releases/get-release-status",
+                  "api-reference/releases/list-releases",
+                  "api-reference/releases/create-a-release",
+                  "api-reference/releases/activate-a-release"
+                ]
+              },
+              {
                 "group": "Tools",
                 "pages": [
                   "api-reference/tools/list-agent-tools",
@@ -150,7 +159,9 @@
                   "api-reference/company-knowledge/create-a-company-knowledge-document",
                   "api-reference/company-knowledge/get-a-company-knowledge-document",
                   "api-reference/company-knowledge/update-a-company-knowledge-document",
-                  "api-reference/company-knowledge/list-previous-versions-of-a-document"
+                  "api-reference/company-knowledge/list-previous-versions-of-a-document",
+                  "api-reference/company-knowledge/list-documents-used-by-releases",
+                  "api-reference/company-knowledge/permanently-delete-a-document"
                 ]
               },
               {

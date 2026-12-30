@@ -125,6 +125,7 @@ Answer with status `200` and one JSON object in UTF-8:
   "status": "open",
   "iban": "DE00123456780123456789",
   "payment_reference": "20451187",
+  "notes": "Prefers calls in the evening.\nAsked for a copy of the invoice.",
   "installments_allowed": true
 }
 ```
@@ -149,12 +150,13 @@ If the case is not the whole answer, enter where it is, for example `data` or `i
 | `status` | Status of the case | Text, as the agent may say it |
 | `iban` | Account the caller should pay to | Text, with or without spaces |
 | `payment_reference` | Reference for the payment | Text |
+| `notes` | Optional: notes about the case. **Free text: the agent may say anything it contains.** Asked for only if notes are switched on for the agent | Text, line breaks are allowed |
 | `installments_allowed` | Optional: may the agent agree on instalments for this case? | `true`, also as text `true`, `yes`, `ja` or as the number `1`. **Anything else, or no field, means no** |
 
 - A field that is missing, `null` or empty counts as not stored.
 - Return text or a number. An object, a list or `true`/`false` cannot be read; only `installments_allowed` can be `true` or `false`. In a field that is used to check the caller, that is a technical error.
 - An amount or a date in another format is left out, and the agent treats it as not stored.
-- Texts are cut after 300 characters.
+- Texts are cut after 300 characters. Exception: `notes` is passed on in full; if the case data get too large, it is cut to 1,500 characters, and further only if that is still too much.
 - In text, one point or comma followed by exactly three digits separates thousands: `"1.234"` is 1234.
 
 ## What your answer means
@@ -190,7 +192,7 @@ waiting during each request: aim for well under one second.
 | Name, if it is checked | `last_name`, and `first_name` if the full name is checked |
 | Address | `postcode`, `country`, and `street` and `house_number` if the full address is checked |
 | Before case data are given out | The fields of the checks again, plus `salutation` and `last_name`, or `last_name`, `first_name`, `company` and `email` |
-| After the caller is identified | The same fields and the case data switched on for the agent. If the agent can agree on instalments, also `open_amount`, `country` and `installments_allowed` |
+| After the caller is identified | The same fields and the case data switched on for the agent; `notes` is among them only when it is switched on. If the agent can agree on instalments, also `open_amount`, `country` and `installments_allowed` |
 | Each step about instalments | The fields of the checks again, `open_amount`, `country` and `installments_allowed`. For a direct debit also `last_name`, `first_name` and `company` |
 
 The first requests arrive **before we know who is calling**: a valid case number is enough for them.

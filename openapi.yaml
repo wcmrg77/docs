@@ -5471,8 +5471,9 @@ components:
 
         dev_admin (dashboard login): `llm_provider` and `llm_model` may only be sent
         unchanged or so that the pair afterwards is `azure`/`gpt-4.1`,
-        `azure`/`gpt-6.1-terra` or `inworld`/`inworld/models/mimo-v2.6-flash`, and
-        `stt_provider` may only be changed to `soniox`, `flux` or `deepgram` (an
+        `azure`/`gpt-6.1-terra` or `inworld`/`inworld/models/mimo-v2.6-flash` (for
+        WhatsApp, website chat and email agents: `gemini`/`gemini-3.5-flash-lite` or
+        `azure`/`gpt-6.1-terra`), and `stt_provider` may only be changed to `soniox`, `flux` or `deepgram` (an
         unchanged value is accepted). Otherwise `FORBIDDEN`, one `details` entry per field.
 
         [Claude connection](/guides/claude): only `super_admin` and `dev_admin`, and only

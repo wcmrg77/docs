@@ -5781,6 +5781,7 @@ components:
                 - INKASSO_DISABLED
                 - IDENTIFY_CALLER_SETUP
                 - USER_LOGIN_REQUIRED
+                - SECOND_FACTOR_REQUIRED
                 - RATE_LIMITED
                 - INTERNAL_ERROR
                 - CLAUDE_ACCESS_DISABLED

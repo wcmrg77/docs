@@ -38,6 +38,7 @@ Every error response follows this structure:
 | `403` | `AGENT_NOT_ACCESSIBLE` | Agent is outside the key's `allowed_agent_ids` |
 | `403` | `READ_ONLY_CLIENT` | A connected app ([Claude](/guides/claude)) tried an operation it may not perform |
 | `403` | `CLAUDE_ACCESS_DISABLED` | The [Claude connection](/guides/claude) is disabled for all of the user's organizations |
+| `403` | `SECOND_FACTOR_REQUIRED` | The user account needs a code from an authenticator app and this login has none yet (login only, API keys are not affected). [Claude](/guides/claude): connect TalkPilot again |
 | `403` | `USER_LOGIN_REQUIRED` | The endpoint (conversations, calendar, analysis) is only available with a user login, not with an API key |
 | `403` | `INKASSO_DISABLED` | [Debt collection](/guides/cases-api) is not enabled for the organization |
 | `403` | `WORKFLOW_PROTECTED` | The change affects protected steps of a [workflow](/api/workflow) (login only) |
